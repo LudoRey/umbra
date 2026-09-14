@@ -53,60 +53,68 @@ def sample_polar(mask: np.ndarray, center: np.ndarray, num_samples: int) -> tupl
         cols[start:start+len(picked)] = x[chunk_indices, picked]
     return rows, cols
 
-def linear_trigo_fit(x: np.ndarray, theta: np.ndarray, y: np.ndarray, degree: int) -> tuple[np.ndarray, np.ndarray]:
+def fit_scale(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     """
-    Least-squares fit of ``y ~ offset(theta) + slope(theta)*x``, returning the coefficients of both.
-    offset and slope are of the form a_0 + sum(a_n*cos(n*theta) + b_n*sin(n*theta)) for n up to ``degree``.
-    """
-    basis = evaluate_trigonometric_basis(theta, degree)
-    ones = np.ones((len(x), 1))
-    X = np.concatenate([ones, basis, x[:,None], basis*x[:,None]], axis=1)
+    Least-squares fit of ``y - o = s*(x - o)``, returning the scale ``s`` and the pedestal ``o``.
 
-    coeffs = np.linalg.lstsq(X, y, rcond=None)[0] # X @ coeffs ~= y
-    return coeffs[:1+2*degree], coeffs[1+2*degree:]
-
-def build_affine_map(img_theta: np.ndarray, img_damping: np.ndarray, offset_coeffs: np.ndarray,
-                     slope_coeffs: np.ndarray, lut_size: int = 10000) -> tuple[np.ndarray, np.ndarray]:
+    Both images sit on the same pedestal, and everything above it scales with the exposure. This is
+    the straight line ``y = s*x + c`` with ``c = o*(1 - s)``, so the line's intercept gives the pedestal.
     """
-    Evaluate the fitted offset and slope at every pixel of the frame.
+    scale, intercept = np.polyfit(x, y, 1)
+    return float(scale), float(intercept / (1 - scale))
 
-    ``img_damping`` scales down how much the offset and slope vary with the angle, leaving their
-    means alone.
+def fit_angular_variation(x: np.ndarray, theta: np.ndarray, y: np.ndarray, scale: float, pedestal: float,
+                          degree: int) -> np.ndarray:
     """
-    degree = (len(offset_coeffs) - 1) // 2
+    Least-squares fit of ``y - o = v(theta)*s*(x - o)`` with ``s`` and ``o`` fixed, returning the coefficients of ``v``.
+
+    ``v`` is ``1 + sum(a_n*cos(n*theta) + b_n*sin(n*theta))`` for n up to ``degree``: its mean is pinned to 1,
+    so the scale of the whole frame stays ``s`` and ``v`` only holds what varies with the angle.
+    """
+    scaled = scale * (x - pedestal)
+    # With v = 1 + harmonics, the model reads (y - o) = scaled + harmonics * scaled
+    # So we fit the harmonic coefficients to (y - o) - scaled, with scaled as the regressor.
+    X = evaluate_trigonometric_basis(theta, degree) * scaled[:, None]
+    return np.linalg.lstsq(X, (y - pedestal) - scaled, rcond=None)[0]
+
+def build_variation_map(img_theta: np.ndarray, img_damping: np.ndarray, coeffs: np.ndarray,
+                        lut_size: int = 10000) -> np.ndarray:
+    """
+    Evaluate the fitted ``v(theta)`` at every pixel of the frame.
+
+    ``img_damping`` scales down how far ``v`` departs from 1.
+    """
+    degree = len(coeffs) // 2
     lut_theta = np.linspace(0, 2*np.pi, lut_size, dtype=np.float32)
-    lut_basis = evaluate_trigonometric_basis(lut_theta, degree)
+    lut_values = evaluate_trigonometric_basis(lut_theta, degree) @ coeffs.astype(np.float32)
 
     # Convert the angles to indices of the LUT
     img_lut_index = np.rint(img_theta * ((lut_size - 1) / (2*np.pi))).astype(np.int32)
-
-    def evaluate(coeffs: np.ndarray) -> np.ndarray:
-        coeffs = coeffs.astype(np.float32)
-        lut_values = (lut_basis @ coeffs[1:])
-        return coeffs[0] + lut_values[img_lut_index]*img_damping
-
-    return evaluate(offset_coeffs), evaluate(slope_coeffs)
+    return 1 + lut_values[img_lut_index]*img_damping
 
 def equalize_brightness(img_x: np.ndarray, img_theta: np.ndarray, img_radius: np.ndarray, img_y: np.ndarray,
                         mask: np.ndarray, center: np.ndarray, moon_radius: float,
                         degree: int = 4, num_samples: int = 1000) -> np.ndarray:
     """
-    Rescale ``img_x`` onto the brightness of ``img_y``, through an affine map varying with the angle.
+    Rescale ``img_x`` onto the brightness of ``img_y``, as ``o + v(theta)*s*(x - o)``.
 
-    The map is fitted on pixels drawn from ``mask``, which holds those both stacks record faithfully.
-    To avoid the discontinuity at the center, its angular variation fades to zero from the limb inwards.
+    The scale ``s`` and pedestal ``o`` are fitted first, for the whole frame; the angular factor
+    ``v`` is fitted afterwards on what they leave. The fit uses pixels drawn from ``mask``, which
+    holds those both stacks record faithfully. To avoid the discontinuity at the center, the
+    angular variation fades to zero from the limb inwards.
     """
     rows, cols = sample_polar(mask, center, num_samples)
     sample_x, sample_y = img_x[rows, cols], img_y[rows, cols]
     if sample_x.ndim == 2:
         sample_x, sample_y = sample_x.mean(axis=1), sample_y.mean(axis=1)
 
-    # Every angle is fitted at once, through the interactions of x with the trigonometric basis.
-    offset_trigo_coeffs, slope_trigo_coeffs = linear_trigo_fit(sample_x, img_theta[rows, cols], sample_y, degree)
+    scale, pedestal = fit_scale(sample_x, sample_y)
+    coeffs = fit_angular_variation(sample_x, img_theta[rows, cols], sample_y, scale, pedestal, degree)
 
     img_damping = np.clip(img_radius / moon_radius, 0, 1)
-    img_offset, img_slope = build_affine_map(img_theta, img_damping, offset_trigo_coeffs, slope_trigo_coeffs)
+    img_variation = build_variation_map(img_theta, img_damping, coeffs)
 
-    equalized = channels.broadcast_over_channels(img_slope, img_x) * img_x
-    equalized += channels.broadcast_over_channels(img_offset, img_x)
+    equalized = img_x - pedestal
+    equalized *= channels.broadcast_over_channels(scale * img_variation, equalized)
+    equalized += pedestal
     return equalized
