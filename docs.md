@@ -26,7 +26,7 @@ pip install -e .
 The main scripts are located in `umbra/scripts`. All parameters are defined in the configuration file `config.example.yaml`: you should copy this file to `config.yaml` and change the parameters as needed!
 
 Some parameters are shared among different scripts, and are defined at the top of `config.yaml`:
-- `raw_dir`, `fits_dir`, `moon_registered_dir`, `sun_registered_dir`, `stacks_dir` : Input/output directories for the scripts.
+- `raw_dir`, `fits_dir`, `moon_registered_dir`, `sun_registered_dir`, `moon_stacks_dir`, `sun_stacks_dir`, `stacks_dir` : Input/output directories for the scripts.
 - `image_scale` : Resolution in arcseconds/pixel.
 - `group_keywords` : List of FITS keywords corresponding to settings that vary across the exposures (typically, "EXPTIME" and optionally "ISOSPEED" or "GAIN" if the gain was changed). These keywords will automatically determine groups of images to be stacked together.
 
@@ -44,18 +44,15 @@ The script `registration.py` simultaneously performs a moon-based and a sun-base
 
 ## Integration
 
-The script `integration.py` integrates the previously registered images located in `moon_registered_dir` and `sun_registered_dir`, and merges the two alignments into a single image. One stack is generated for each group (see `group_keywords`) in the output directory `stacks_dir`.
+The script `integration.py` stacks the registered images of `moon_registered_dir` and `sun_registered_dir` separately, one stack per group (see `group_keywords`), into `moon_stacks_dir` and `sun_stacks_dir`.
 
-Every group is stacked twice from the same exposures: once from the sun-registered images and once from the moon-registered ones. In the sun-registered images the corona is aligned but the moon drifts, so the moon has to be rejected; in the moon-registered images it is the other way around. Merging the two restores, at the reference frame's moon position, what the sun stack had to reject.
+Every group is stacked twice from the same exposures: once from the sun-registered images and once from the moon-registered ones. In the sun-registered images the corona is aligned but the moon drifts, so the moon has to be rejected; in the moon-registered images it is the other way around. Each stack records the mean position of the moon over its group.
 
 The threshold `outlier_threshold` is used by the sigma-clipping routine and is given in units of standard deviation.
 
 When stacking the sun-registered images, the moon pixels are rejected to avoid "ghosting" artifacts. For each sub, a moon mask is computed, which depends on two parameters :
 - `rejection_extra_radius` : extra amount of pixels added to the radius of the moon mask. Increasing this parameter will lead to fewer artifacts at the cost of worse SNR : it should be as close to 0 as possible.
 - `rejection_smoothness` : smoothness of the mask in pixels. Increasing this parameter leads to a smoother transition at the cost of worse SNR.
-
-The merge takes the moon-registered image inside the moon's disk and the sun-registered one outside it, with a transition annulus straddling the limb where the darker of the two is kept :
-- `blend_smoothness` : half-width of that annulus in pixels, i.e. how far the transition reaches on each side of the limb. It only needs to cover the fact that the limb is not a perfectly sharp disk (blur, lunar relief, residual registration error), so a few pixels is enough : a large value blurs lunar detail outwards and the inner corona inwards.
 
 ## HDR composition
 

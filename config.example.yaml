@@ -7,6 +7,8 @@ _shared:
   - &fits_dir 'path/to/fits'
   - &moon_registered_dir 'path/to/moon_registered'
   - &sun_registered_dir 'path/to/sun_registered'
+  - &moon_stacks_dir 'path/to/moon_stacks'
+  - &sun_stacks_dir 'path/to/sun_stacks'
   - &stacks_dir 'path/to/stacks'
   - &hdr_dir 'path/to/hdr'
   - &group_keywords ["EXPTIME"]
@@ -40,12 +42,12 @@ registration:
 integration:
   moon_registered_dir: *moon_registered_dir
   sun_registered_dir: *sun_registered_dir
-  stacks_dir: *stacks_dir
+  moon_stacks_dir: *moon_stacks_dir
+  sun_stacks_dir: *sun_stacks_dir
   group_keywords: *group_keywords
   outlier_threshold: 3
   rejection_extra_radius: 2
   rejection_smoothness: 10.0
-  blend_smoothness: 3.0
   output_format: 'float32' # 'float32', 'uint16', or 'uint16-compressed'
 
 hdr:
