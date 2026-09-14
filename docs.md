@@ -26,7 +26,7 @@ pip install -e .
 The main scripts are located in `umbra/scripts`. All parameters are defined in the configuration file `config.example.yaml`: you should copy this file to `config.yaml` and change the parameters as needed!
 
 Some parameters are shared among different scripts, and are defined at the top of `config.yaml`:
-- `raw_dir`, `fits_dir`, `moon_registered_dir`, `sun_registered_dir`, `moon_stacks_dir`, `sun_stacks_dir`, `hdr_dir` : Input/output directories for the scripts.
+- `raw_dir`, `fits_dir`, `moon_registered_dir`, `sun_registered_dir`, `moon_stacks_dir`, `sun_stacks_dir`, `hdr_dir`, `merged_dir` : Input/output directories for the scripts.
 - `image_scale` : Resolution in arcseconds/pixel.
 - `group_keywords` : List of FITS keywords corresponding to settings that vary across the exposures (typically, "EXPTIME" and optionally "ISOSPEED" or "GAIN" if the gain was changed). These keywords will automatically determine groups of images to be stacked together.
 
@@ -65,3 +65,8 @@ A sensor only records brightness faithfully over part of its range: values appro
 - `low_smoothness`, `high_smoothness` : pixels are rejected smoothly with a linear ramp of width `low_smoothness` or `high_smoothness` around the thresholds. This avoids sharp transitions in the composite.
 
 The stacks are put on a common brightness scale before they are averaged. Each sun-registered stack is fitted onto the next longer exposure, on the pixels both recorded within their usable range. The fit first finds one scale and one black pedestal for the whole frame, then a factor varying with the angle around the moon, so it absorbs not only the exposure ratio but the illumination variations over the course of totality. The moon-registered stacks come from the same frames, so they reuse the scale and pedestal of the sun-registered fit.
+
+## Merge
+
+The script `merge.py` merges the two HDR images of `hdr_dir` into `merged.fits`, written to `merged_dir`. It takes the moon-registered image inside the moon's disk and the sun-registered one outside it, with a transition annulus straddling the limb where the darker of the two is kept :
+- `blend_smoothness` : half-width of that annulus in pixels, i.e. how far the transition reaches on each side of the limb. It only needs to cover the fact that the limb is not a perfectly sharp disk (blur, lunar relief, residual registration error), so a few pixels is enough : a large value blurs lunar detail outwards and the inner corona inwards.

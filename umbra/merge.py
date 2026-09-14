@@ -11,7 +11,7 @@ def merge(
     blend_smoothness: float,
 ) -> np.ndarray:
     """
-    Merge a sun-registered and a moon-registered stack across the moon's limb.
+    Merge a sun-registered and a moon-registered image across the moon's limb.
 
     There are three regimes: the moon image inside the disk, the sun image outside it, and
     the darker of the two over a transition annulus straddling the limb, where the moon image
@@ -22,9 +22,9 @@ def merge(
     Parameters
     ----------
     sun_img, moon_img : np.ndarray
-        Stacks of shape (H, W) or (H, W, C), sun-registered and moon-registered respectively.
+        Images of shape (H, W) or (H, W, C), sun-registered and moon-registered respectively.
     center : np.ndarray
-        The (x, y) position of the moon in the moon-registered stack.
+        The (x, y) position of the moon in the moon-registered image.
     radius : float
         The moon radius, in pixels.
     blend_smoothness : float
@@ -34,12 +34,12 @@ def merge(
     Returns
     -------
     merged_img : np.ndarray
-        The merged stack, of the same shape as the inputs.
+        The merged image, of the same shape as the inputs.
 
     Notes
     ------
     The three weights sum to 1 everywhere, so each handover is continuous even where the two
-    stacks disagree: a hard switch would ring wherever the minimum picks the other side.
+    images disagree: a hard switch would ring wherever the minimum picks the other side.
     """
     region = coords.Region.from_shape(sun_img.shape[:2])
     moon_disk = disk.smooth_disk(center, radius - blend_smoothness, region, blend_smoothness)

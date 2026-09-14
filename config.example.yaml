@@ -10,6 +10,7 @@ _shared:
   - &moon_stacks_dir 'path/to/moon_stacks'
   - &sun_stacks_dir 'path/to/sun_stacks'
   - &hdr_dir 'path/to/hdr'
+  - &merged_dir 'path/to/merged'
   - &group_keywords ["EXPTIME"]
   - &image_scale 1.00
 
@@ -58,4 +59,10 @@ hdr:
   low_smoothness: 0.001
   high_threshold: 0.8 # if exptimes[i]/exptimes[i+1] = k, then high/low must exceed k, comfortably
   high_smoothness: 0.1
+  output_format: 'float32' # 'float32', 'uint16', or 'uint16-compressed'
+
+merge:
+  hdr_dir: *hdr_dir
+  merged_dir: *merged_dir
+  blend_smoothness: 3.0
   output_format: 'float32' # 'float32', 'uint16', or 'uint16-compressed'
