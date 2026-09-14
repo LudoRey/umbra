@@ -26,7 +26,7 @@ pip install -e .
 The main scripts are located in `umbra/scripts`. All parameters are defined in the configuration file `config.example.yaml`: you should copy this file to `config.yaml` and change the parameters as needed!
 
 Some parameters are shared among different scripts, and are defined at the top of `config.yaml`:
-- `raw_dir`, `fits_dir`, `moon_registered_dir`, `sun_registered_dir`, `moon_stacks_dir`, `sun_stacks_dir`, `stacks_dir` : Input/output directories for the scripts.
+- `raw_dir`, `fits_dir`, `moon_registered_dir`, `sun_registered_dir`, `moon_stacks_dir`, `sun_stacks_dir`, `hdr_dir` : Input/output directories for the scripts.
 - `image_scale` : Resolution in arcseconds/pixel.
 - `group_keywords` : List of FITS keywords corresponding to settings that vary across the exposures (typically, "EXPTIME" and optionally "ISOSPEED" or "GAIN" if the gain was changed). These keywords will automatically determine groups of images to be stacked together.
 
@@ -56,10 +56,12 @@ When stacking the sun-registered images, the moon pixels are rejected to avoid "
 
 ## HDR composition
 
-The script `hdr.py` combines the stacks produced by `integration.py`, located in `stacks_dir`, into a single high-dynamic-range image `hdr.fits` written to `hdr_dir`. It expects one stack per group, so the same `group_keywords` must be used as during integration.
+The script `hdr.py` composes the stacks of each alignment into one high-dynamic-range image, written to `hdr_dir`: `hdr_moon.fits` from `moon_stacks_dir` and `hdr_sun.fits` from `sun_stacks_dir`. It expects one stack per group, so the same `group_keywords` must be used as during integration.
+
+Near the moon, `hdr_sun.fits` still holds some moon pixels: those the moon covered in every frame of a group, so that the rejection left nothing else to stack. With a bracketed capture, they all lie inside the moon's disk, where the merge uses `hdr_moon.fits` instead. With a sequential capture, some lie outside it.
 
 A sensor only records brightness faithfully over part of its range: values approaching the white point are already compressed, and values approaching the black point are noise-dominated, so both ends have to be rejected.
 - `low_threshold`, `high_threshold` : pixels above `high_threshold` or below `low_threshold` are rejected. Decrease `low_threshold` or increase `high_threshold` if brightness equalization fails due to insufficient overlap. Decrease `high_threshold` if saturated pixels leak through.
 - `low_smoothness`, `high_smoothness` : pixels are rejected smoothly with a linear ramp of width `low_smoothness` or `high_smoothness` around the thresholds. This avoids sharp transitions in the composite.
 
-The stacks are put on a common brightness scale before they are averaged. Each one is fitted onto the next longer exposure, on the pixels both recorded within their usable range. The fit first finds one scale and one black pedestal for the whole frame, then a factor varying with the angle around the moon, so it absorbs not only the exposure ratio but the illumination variations over the course of totality.
+The stacks are put on a common brightness scale before they are averaged. Each sun-registered stack is fitted onto the next longer exposure, on the pixels both recorded within their usable range. The fit first finds one scale and one black pedestal for the whole frame, then a factor varying with the angle around the moon, so it absorbs not only the exposure ratio but the illumination variations over the course of totality. The moon-registered stacks come from the same frames, so they reuse the scale and pedestal of the sun-registered fit.

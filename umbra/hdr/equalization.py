@@ -1,11 +1,9 @@
 """Fitting one stack onto the brightness scale of another, as a function of the angle around the moon."""
+from dataclasses import dataclass
+
 import numpy as np
 
 from umbra.common import channels
-
-# The moon drifts over totality in the sun-registered images the stacks come from. Inflating its
-# radius by this much covers every position it took, so the fit never sees a pixel it passed over.
-MOON_RADIUS_FACTOR = 1.15
 
 # Sampling walks a dense (angle, radius) grid; this many angles at a time keeps it a few megabytes.
 ANGLES_PER_CHUNK = 1000
@@ -53,7 +51,7 @@ def sample_polar(mask: np.ndarray, center: np.ndarray, num_samples: int) -> tupl
         cols[start:start+len(picked)] = x[chunk_indices, picked]
     return rows, cols
 
-def fit_scale(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
+def fit_global(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     """
     Least-squares fit of ``y - o = s*(x - o)``, returning the scale ``s`` and the pedestal ``o``.
 
@@ -92,29 +90,42 @@ def build_variation_map(img_theta: np.ndarray, img_damping: np.ndarray, coeffs: 
     img_lut_index = np.rint(img_theta * ((lut_size - 1) / (2*np.pi))).astype(np.int32)
     return 1 + lut_values[img_lut_index]*img_damping
 
-def equalize_brightness(img_x: np.ndarray, img_theta: np.ndarray, img_radius: np.ndarray, img_y: np.ndarray,
-                        mask: np.ndarray, center: np.ndarray, moon_radius: float,
-                        degree: int = 4, num_samples: int = 1000) -> np.ndarray:
-    """
-    Rescale ``img_x`` onto the brightness of ``img_y``, as ``o + v(theta)*s*(x - o)``.
+@dataclass(frozen=True)
+class EqualizationParams:
+    """The parameters of ``y - o = v(theta)*s*(x - o)``, which puts one stack on the brightness of another."""
+    scale: float  # s
+    pedestal: float  # o
+    variation_coeffs: np.ndarray | None  # of v, see fit_angular_variation; None means v = 1
 
-    The scale ``s`` and pedestal ``o`` are fitted first, for the whole frame; the angular factor
-    ``v`` is fitted afterwards on what they leave. The fit uses pixels drawn from ``mask``, which
-    holds those both stacks record faithfully. To avoid the discontinuity at the center, the
-    angular variation fades to zero from the limb inwards.
+def fit(img_x: np.ndarray, img_y: np.ndarray, img_theta: np.ndarray, mask: np.ndarray,
+        center: np.ndarray, degree: int = 4, num_samples: int = 1000) -> EqualizationParams:
+    """
+    Fit ``img_x`` onto the brightness of ``img_y`` as ``y - o = v(theta)*s*(x - o)``.
+
+    The global fit, scale ``s`` and pedestal ``o``, comes first, for the whole frame; the angular factor
+    ``v`` is fitted afterwards on what it leaves. The fit uses pixels drawn from ``mask``, which
+    holds those both stacks record faithfully.
     """
     rows, cols = sample_polar(mask, center, num_samples)
     sample_x, sample_y = img_x[rows, cols], img_y[rows, cols]
     if sample_x.ndim == 2:
         sample_x, sample_y = sample_x.mean(axis=1), sample_y.mean(axis=1)
 
-    scale, pedestal = fit_scale(sample_x, sample_y)
+    scale, pedestal = fit_global(sample_x, sample_y)
     coeffs = fit_angular_variation(sample_x, img_theta[rows, cols], sample_y, scale, pedestal, degree)
+    return EqualizationParams(scale, pedestal, coeffs)
 
-    img_damping = np.clip(img_radius / moon_radius, 0, 1)
-    img_variation = build_variation_map(img_theta, img_damping, coeffs)
+def apply(img: np.ndarray, params: EqualizationParams, img_theta: np.ndarray, img_damping: np.ndarray) -> np.ndarray:
+    """
+    The image ``o + v(theta)*s*(img - o)``, for the scale, pedestal and angular variation in ``params``.
 
-    equalized = img_x - pedestal
-    equalized *= channels.broadcast_over_channels(scale * img_variation, equalized)
-    equalized += pedestal
+    ``img_theta`` and ``img_damping`` are only read when ``params`` holds an angular variation.
+    """
+    factor = params.scale
+    if params.variation_coeffs is not None:
+        img_variation = build_variation_map(img_theta, img_damping, params.variation_coeffs)
+        factor = channels.broadcast_over_channels(params.scale * img_variation, img)
+    equalized = img - params.pedestal
+    equalized *= factor
+    equalized += params.pedestal
     return equalized

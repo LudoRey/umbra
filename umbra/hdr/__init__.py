@@ -1,1 +1,1 @@
-from . import equalization, io, weighting
+from . import equalization, io, pipeline, weighting

@@ -9,7 +9,6 @@ _shared:
   - &sun_registered_dir 'path/to/sun_registered'
   - &moon_stacks_dir 'path/to/moon_stacks'
   - &sun_stacks_dir 'path/to/sun_stacks'
-  - &stacks_dir 'path/to/stacks'
   - &hdr_dir 'path/to/hdr'
   - &group_keywords ["EXPTIME"]
   - &image_scale 1.00
@@ -51,12 +50,12 @@ integration:
   output_format: 'float32' # 'float32', 'uint16', or 'uint16-compressed'
 
 hdr:
-  stacks_dir: *stacks_dir
+  moon_stacks_dir: *moon_stacks_dir
+  sun_stacks_dir: *sun_stacks_dir
   hdr_dir: *hdr_dir
   group_keywords: *group_keywords
   low_threshold: 0.001
   low_smoothness: 0.001
   high_threshold: 0.8 # if exptimes[i]/exptimes[i+1] = k, then high/low must exceed k, comfortably
   high_smoothness: 0.1
-  save_weights: false
   output_format: 'float32' # 'float32', 'uint16', or 'uint16-compressed'

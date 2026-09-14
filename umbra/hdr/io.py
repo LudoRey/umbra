@@ -16,6 +16,23 @@ EXPOSURE_KEYWORDS = ("EXPTIME", "EXPOSURE")
 
 MOON_KEYWORDS = ("MOON-X", "MOON-Y", "MOON-R")
 
+HDR_MOON_FILENAME = "hdr_moon.fits"
+HDR_SUN_FILENAME = "hdr_sun.fits"
+
+
+def list_stacks(stacks_dir: str, group_keywords: Sequence[str]) -> tuple[list[Path], list[astropy.io.fits.Header]]:
+    """The stacks of ``stacks_dir``, longest exposure first, with their headers."""
+    filepath_to_header = {p: imageio.read_header(p) for p in imageio.list_files(stacks_dir, extensions=imageio.extensions.FITS)}
+    grouped_filepaths = fits.group_filepaths(filepath_to_header, group_keywords)
+    # Groups come in ascending keyword order; compositing runs the other way, from the longest
+    # exposure down. That the keyword order really is exposure order is checked as each stack is read.
+    filepaths = single_filepaths(grouped_filepaths, group_keywords, stacks_dir)[::-1]
+    if len(filepaths) < 2:
+        raise ValueError(
+            f"HDR composition needs at least two stacks, found {len(filepaths)} in {stacks_dir}. "
+            "Group the images by an exposure keyword during integration to produce one stack per exposure.")
+    return filepaths, [filepath_to_header[p] for p in filepaths]
+
 
 def single_filepaths(
     grouped_filepaths: dict[tuple[str, ...], list[Path]],
@@ -82,12 +99,12 @@ def read_exposure_times(headers: Sequence[astropy.io.fits.Header], filepaths: Se
     return exposure_times
 
 
-def read_moon_geometry(headers: Sequence[astropy.io.fits.Header], stacks_dir: str) -> astropy.io.fits.Header:
+def read_moon_geometry(headers: Sequence[astropy.io.fits.Header], stacks_dir: Path | str) -> astropy.io.fits.Header:
     """
     Average the moon's position and radius across the stacks.
 
-    They are all moon-registered against the same reference, so the moon sits at one position for
-    the whole set: averaging only settles the differences between per-group means.
+    In the moon-registered stacks the moon sits at the reference position. In the sun-registered
+    stacks each position is already a mean over a group, and the result is the mean over the capture.
     """
     geometry = fits.aggregate(headers, {keyword: np.mean for keyword in MOON_KEYWORDS})
     missing = [keyword for keyword in MOON_KEYWORDS if keyword not in geometry]
