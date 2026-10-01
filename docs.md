@@ -51,8 +51,8 @@ Every group is stacked twice from the same exposures: once from the sun-register
 The threshold `outlier_threshold` is used by the sigma-clipping routine and is given in units of standard deviation.
 
 When stacking the sun-registered images, the moon pixels are rejected to avoid "ghosting" artifacts. For each sub, a moon mask is computed, which depends on two parameters :
-- `rejection_extra_radius` : extra amount of pixels added to the radius of the moon mask. Increasing this parameter will lead to fewer artifacts at the cost of worse SNR : it should be as close to 0 as possible.
-- `rejection_smoothness` : smoothness of the mask in pixels. Increasing this parameter leads to a smoother transition at the cost of worse SNR.
+- `moon_mask_margin` : extra amount of pixels added to the radius of the moon mask. Increasing this parameter will lead to fewer artifacts at the cost of worse SNR : it should be as close to 0 as possible.
+- `mask_feathering` : width of the mask's edge in pixels. Increasing this parameter leads to a smoother transition at the cost of worse SNR.
 
 ## HDR composition
 
@@ -60,8 +60,8 @@ The script `hdr.py` composes the stacks of each alignment into one high-dynamic-
 
 A sensor only records brightness faithfully over part of its range: values approaching the white point are already compressed, and values approaching the black point are noise-dominated, so both ends have to be rejected. So is the moon in the longer sun-registered stacks.
 - `low_threshold`, `high_threshold` : pixels above `high_threshold` or below `low_threshold` are rejected, except that the longest exposure keeps the dark ones and the shortest the bright ones. Decrease `low_threshold` or increase `high_threshold` if brightness equalization fails due to insufficient overlap. Decrease `high_threshold` if saturated pixels leak through.
-- `feather_radius` : a stack's weight rises from zero at the edge of its valid mask to full strength `feather_radius` pixels inside it. This avoids seams where the composite switches exposures.
-- `moon_mask_margin` : how far past `MOON-R` the moon mask of each sun-registered stack extends, in pixels. It must be large enough for the mask to cover the moon completely; for stacks, that includes the `rejection_extra_radius` used during integration.
+- `mask_feathering` : a stack's weight rises from zero at the edge of its valid mask to full strength `mask_feathering` pixels inside it. This avoids seams where the composite switches exposures.
+- `moon_mask_margin` : how far past `MOON-R` the moon mask of each sun-registered stack extends, in pixels. It must be large enough for the mask to cover the moon completely; for stacks, it must be at least the `moon_mask_margin` used during integration.
 
 The shortest sun-registered stack keeps the pixels inside its moon mask, whatever their level, and the longer ones reject them too, so every pixel near the moon has a weight and the longer stacks fade in from that one edge. `hdr_sun.fits` thus holds the shortest stack's moon, which the merge replaces: the shortest group holds the reference frame.
 
@@ -70,4 +70,4 @@ The stacks are put on a common brightness scale before they are averaged. Each s
 ## Merge
 
 The script `merge.py` merges the two HDR images of `hdr_dir` into `merged.fits`, written to `merged_dir`. It takes the moon-registered image inside the moon's disk and the sun-registered one outside it, with a transition annulus straddling the limb where the darker of the two is kept :
-- `blend_smoothness` : half-width of that annulus in pixels, i.e. how far the transition reaches on each side of the limb. It only needs to cover the fact that the limb is not a perfectly sharp disk (blur, lunar relief, residual registration error), so a few pixels is enough : a large value blurs lunar detail outwards and the inner corona inwards.
+- `mask_feathering` : half-width of that annulus in pixels, i.e. how far the transition reaches on each side of the limb. It only needs to cover the fact that the limb is not a perfectly sharp disk (blur, lunar relief, residual registration error), so a few pixels is enough : a large value blurs lunar detail outwards and the inner corona inwards.

@@ -17,7 +17,7 @@ def compose(
     headers: Sequence[astropy.io.fits.Header],
     low_threshold: float,
     high_threshold: float,
-    feather_radius: float,
+    mask_feathering: float,
     moon_mask_margin: float | None,
     equalization_params: Sequence[equalization.EqualizationParams] | None = None,
 ) -> tuple[np.ndarray, astropy.io.fits.Header, list[equalization.EqualizationParams]]:
@@ -28,7 +28,7 @@ def compose(
     corona, the shortest drowns the outer corona in noise. Walking from the longest exposure
     to the shortest, every stack is put on the brightness scale of the one before it and added
     to a weighted average, so that each pixel is drawn from the exposures that recorded it
-    within their usable range. A stack's weight fades in over ``feather_radius`` pixels from the
+    within their usable range. A stack's weight fades in over ``mask_feathering`` pixels from the
     edge of that range, so that no seam shows where the composite switches exposures.
 
     Parameters
@@ -40,7 +40,7 @@ def compose(
     low_threshold, high_threshold : float
         The range a pixel must lie in to be used, in pixel values. The longest exposure keeps the
         pixels below it and the shortest those above it, since no other stack measures them.
-    feather_radius : float
+    mask_feathering : float
         How far a stack's weight takes to reach full strength from the edge of its valid mask.
     moon_mask_margin : float or None
         For sun-registered stacks, how far past its ``MOON-R`` each stack's moon mask extends. The
@@ -107,7 +107,7 @@ def compose(
                 valid_x |= shortest_moon_mask
             else:
                 valid_x &= ~moon_mask(headers[index], moon_mask_margin, shape) & ~shortest_moon_mask
-        weights = weighting.feathered_weights(valid_x, feather_radius) * exposure_times[index]
+        weights = weighting.feathered_weights(valid_x, mask_feathering) * exposure_times[index]
         context.checkstate()
 
         # The longest exposure anchors the brightness scale, so there is nothing to fit it onto.

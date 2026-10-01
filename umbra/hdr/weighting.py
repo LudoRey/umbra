@@ -11,17 +11,17 @@ def in_range(img: np.ndarray, low: float, high: float) -> np.ndarray:
     return (lowest > low) & (highest < high)
 
 
-def feathered_weights(valid: np.ndarray, feather_radius: float) -> np.ndarray:
+def feathered_weights(valid: np.ndarray, feathering: float) -> np.ndarray:
     """
-    Weight of each pixel of the mask ``valid``, rising from 0 to 1 over ``feather_radius`` pixels from its edge.
+    Weight of each pixel of the mask ``valid``, rising from 0 to 1 over ``feathering`` pixels from its edge.
 
-    The weight is the distance to the nearest pixel outside ``valid``, divided by ``feather_radius``
-    and capped at 1, so every pixel outside ``valid`` weighs exactly 0. A radius of 0 gives ``valid`` itself.
+    The weight is the distance to the nearest pixel outside ``valid``, divided by ``feathering``
+    and capped at 1, so every pixel outside ``valid`` weighs exactly 0. A feathering of 0 gives ``valid`` itself.
     """
-    if feather_radius == 0:
+    if feathering == 0:
         return valid.astype(np.float32)
     distance = cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
-    return np.minimum(distance / feather_radius, 1)
+    return np.minimum(distance / feathering, 1)
 
 
 def _channel_bounds(img: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

@@ -19,8 +19,8 @@ def main(
     # Outlier rejection
     outlier_threshold: float | None,
     # Moon rejection
-    rejection_extra_radius: float,
-    rejection_smoothness: float,
+    moon_mask_margin: float,
+    mask_feathering: float,
     # Output
     output_format: imageio.Format = "float32",
 ) -> None:
@@ -43,7 +43,7 @@ def main(
 
     cprint("Stacking the sun-registered images:", style="bold", color="cyan")
     reject_moon = lambda stack, headers, region: integration.rejection.moon_rejection(
-        stack, headers, rejection_extra_radius, rejection_smoothness, region)
+        stack, headers, moon_mask_margin, mask_feathering, region)
     for group_name, filepaths in sun_groups.items():
         cprint(f"Stacking {len(filepaths)} images{' from group ' + group_name if group_name else ''}:", color="cyan")
         img, header, _ = integration.integrate(filepaths, outlier_threshold, reject_moon)

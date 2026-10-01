@@ -7,17 +7,17 @@ def binary_disk(center: np.ndarray, radius: float, region: coords.Region) -> np.
     disk = dist_map <= radius
     return disk
     
-def smooth_disk(center: np.ndarray, radius: float, region: coords.Region, smoothness: float) -> np.ndarray:
+def smooth_disk(center: np.ndarray, radius: float, region: coords.Region, feathering: float) -> np.ndarray:
     """
     Create a feathered disk mask over a specified region.
 
     The mask is 1 inside ``radius`` and feathers linearly down to 0 over the next
-    ``smoothness`` pixels. A smoothness of 0 gives the binary disk.
+    ``feathering`` pixels. A feathering of 0 gives the binary disk.
     """
-    if smoothness == 0:
+    if feathering == 0:
         return binary_disk(center, radius, region).astype(np.float32)
     dist_map = distance_map(center, region)
-    return np.clip((radius + smoothness - dist_map) / smoothness, 0, 1)
+    return np.clip((radius + feathering - dist_map) / feathering, 0, 1)
 
 def distance_map(center: np.ndarray, region: coords.Region) -> np.ndarray:
     """Create a distance map from a center point over a specified region."""

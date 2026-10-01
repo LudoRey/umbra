@@ -16,7 +16,7 @@ def main(
     # Weighting
     low_threshold: float,
     high_threshold: float,
-    feather_radius: float,
+    mask_feathering: float,
     moon_mask_margin: float,
     # Output
     output_format: imageio.Format = "float32",
@@ -29,8 +29,8 @@ def main(
     images end up on the same scale.
 
     The two thresholds are fractions of the range between the black and white points
-    (:func:`umbra.hdr.io.measure_black_and_white_points`) of the moon-registered stacks. The feather
-    radius and the moon mask margin are in pixels.
+    (:func:`umbra.hdr.io.measure_black_and_white_points`) of the moon-registered stacks. The mask feathering
+    and the moon mask margin are in pixels.
     """
     moon_filepaths, moon_headers = io.list_stacks(moon_stacks_dir, group_keywords)
     sun_filepaths, sun_headers = io.list_stacks(sun_stacks_dir, group_keywords)
@@ -44,14 +44,14 @@ def main(
 
     cprint("Composing the sun-registered stacks:", style="bold", color="cyan")
     sun_img, sun_header, sun_params = pipeline.compose(
-        sun_filepaths, sun_headers, low_threshold, high_threshold, feather_radius, moon_mask_margin)
+        sun_filepaths, sun_headers, low_threshold, high_threshold, mask_feathering, moon_mask_margin)
     cprint("Sun-registered stacks composed.", color="green")
     context.checkstate()
     cprint("Composing the moon-registered stacks:", style="bold", color="cyan")
     # The moon-registered stacks keep the global fits only, without the angular variation.
     moon_params = [dataclasses.replace(params, variation_coeffs=None) for params in sun_params]
     moon_img, moon_header, _ = pipeline.compose(
-        moon_filepaths, moon_headers, low_threshold, high_threshold, feather_radius, None,
+        moon_filepaths, moon_headers, low_threshold, high_threshold, mask_feathering, None,
         equalization_params=moon_params)
     cprint("Moon-registered stacks composed.", color="green")
     context.checkstate()

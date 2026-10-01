@@ -49,8 +49,8 @@ def outlier_rejection(
 def moon_rejection(
     stack: np.ndarray,
     headers: list[astropy.io.fits.Header],
-    extra_radius_pixels: float,
-    smoothness: float,
+    moon_mask_margin: float,
+    mask_feathering: float,
     region: coords.Region | None = None,
 ) -> np.ndarray:
     """
@@ -62,10 +62,10 @@ def moon_rejection(
         Array of shape (N, H, W) or (N, H, W, C) representing the image stack.
     headers : list of dict
         List of FITS headers corresponding to each image in the stack. Each header must contain the keywords "MOON-X", "MOON-Y", and "MOON-R".
-    extra_radius_pixels : float
+    moon_mask_margin : float
         Additional radius in pixels to add to the moon radius for rejection.
-    smoothness : float
-        Smoothness parameter in pixels for the weight transition.
+    mask_feathering : float
+        Width in pixels of the weight transition.
     region : coords.Region or None
         Optional, the region covered by the stack.
 
@@ -85,8 +85,8 @@ def moon_rejection(
     weights = np.zeros((N, H, W), dtype=stack.dtype)
     for i, header in enumerate(headers):
         # The rejection weights are the complement of the moon disk mask
-        moon_x, moon_y, radius = cast(float, header["MOON-X"]), cast(float, header["MOON-Y"]), cast(float, header["MOON-R"]) + extra_radius_pixels
-        weights[i] = 1 - disk.smooth_disk(np.array([moon_x, moon_y]), radius, region, smoothness)
+        moon_x, moon_y, radius = cast(float, header["MOON-X"]), cast(float, header["MOON-Y"]), cast(float, header["MOON-R"]) + moon_mask_margin
+        weights[i] = 1 - disk.smooth_disk(np.array([moon_x, moon_y]), radius, region, mask_feathering)
     # Ensure no pixel has all weights zero by assigning weight 1 to the brightest image,
     # i.e. the one where the moon occludes the pixel the least
     rows, cols = np.nonzero(np.all(weights == 0, axis=0)) # coordinates of the P all-zero pixels
