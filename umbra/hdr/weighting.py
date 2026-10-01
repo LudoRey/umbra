@@ -1,4 +1,5 @@
 """How much each stack contributes to each pixel of the composite."""
+import cv2
 import numpy as np
 
 from umbra.common import channels
@@ -10,18 +11,17 @@ def in_range(img: np.ndarray, low: float, high: float) -> np.ndarray:
     return (lowest > low) & (highest < high)
 
 
-def saturation_weighting(img: np.ndarray, low: float, low_smoothness: float, high: float, high_smoothness: float) -> np.ndarray:
+def feathered_weights(valid: np.ndarray, feather_radius: float) -> np.ndarray:
     """
-    Smooth counterpart of :func:`in_range`, feathering both bounds inwards instead of cutting them.
+    Weight of each pixel of the mask ``valid``, rising from 0 to 1 over ``feather_radius`` pixels from its edge.
 
-    Nothing outside ``[low, high]`` weighs anything: the bounds are hard limits, and the two
-    smoothnesses only say how far inside them the weight takes to reach 1. A smoothness of 0
-    turns its bound into a step, which is how a bound that should not bite is expressed.
+    The weight is the distance to the nearest pixel outside ``valid``, divided by ``feather_radius``
+    and capped at 1, so every pixel outside ``valid`` weighs exactly 0. A radius of 0 gives ``valid`` itself.
     """
-    lowest, highest = _channel_bounds(img)
-    low_weights = _ramp(lowest - low, low_smoothness)
-    high_weights = _ramp(high - highest, high_smoothness)
-    return low_weights * high_weights
+    if feather_radius == 0:
+        return valid.astype(np.float32)
+    distance = cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    return np.minimum(distance / feather_radius, 1)
 
 
 def _channel_bounds(img: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -29,13 +29,6 @@ def _channel_bounds(img: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     if img.ndim == 2:
         return img, img
     return img.min(axis=2), img.max(axis=2)
-
-
-def _ramp(depth: np.ndarray, smoothness: float) -> np.ndarray:
-    """Weight of a pixel lying ``depth`` inside a bound: 0 outside it, 1 once ``smoothness`` past it."""
-    if smoothness == 0:
-        return (depth >= 0).astype(depth.dtype)
-    return np.clip(depth / smoothness, 0, 1)
 
 
 def running_composite(hdr_img: np.ndarray, sum_weights: np.ndarray) -> np.ndarray:

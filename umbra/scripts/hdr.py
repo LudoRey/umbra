@@ -15,9 +15,9 @@ def main(
     group_keywords: Sequence[str],
     # Weighting
     low_threshold: float,
-    low_smoothness: float,
     high_threshold: float,
-    high_smoothness: float,
+    feather_radius: float,
+    moon_mask_margin: float,
     # Output
     output_format: imageio.Format = "float32",
 ) -> None:
@@ -28,8 +28,9 @@ def main(
     moon-registered stacks come from the same frames, so they reuse its global fits, and both
     images end up on the same scale.
 
-    The four weighting parameters are fractions of the range between the black and white points
-    (:func:`umbra.hdr.io.measure_black_and_white_points`) of the moon-registered stacks.
+    The two thresholds are fractions of the range between the black and white points
+    (:func:`umbra.hdr.io.measure_black_and_white_points`) of the moon-registered stacks. The feather
+    radius and the moon mask margin are in pixels.
     """
     moon_filepaths, moon_headers = io.list_stacks(moon_stacks_dir, group_keywords)
     sun_filepaths, sun_headers = io.list_stacks(sun_stacks_dir, group_keywords)
@@ -39,19 +40,18 @@ def main(
     dynamic_range = white_point - black_point
     low_threshold = black_point + low_threshold * dynamic_range
     high_threshold = black_point + high_threshold * dynamic_range
-    low_smoothness, high_smoothness = low_smoothness * dynamic_range, high_smoothness * dynamic_range
     cprint(f"Detected a black point at {black_point:.5f} and a white point at {white_point:.5f}.")
 
     cprint("Composing the sun-registered stacks:", style="bold", color="cyan")
     sun_img, sun_header, sun_params = pipeline.compose(
-        sun_filepaths, sun_headers, low_threshold, low_smoothness, high_threshold, high_smoothness)
+        sun_filepaths, sun_headers, low_threshold, high_threshold, feather_radius, moon_mask_margin)
     cprint("Sun-registered stacks composed.", color="green")
     context.checkstate()
     cprint("Composing the moon-registered stacks:", style="bold", color="cyan")
     # The moon-registered stacks keep the global fits only, without the angular variation.
     moon_params = [dataclasses.replace(params, variation_coeffs=None) for params in sun_params]
     moon_img, moon_header, _ = pipeline.compose(
-        moon_filepaths, moon_headers, low_threshold, low_smoothness, high_threshold, high_smoothness,
+        moon_filepaths, moon_headers, low_threshold, high_threshold, feather_radius, None,
         equalization_params=moon_params)
     cprint("Moon-registered stacks composed.", color="green")
     context.checkstate()

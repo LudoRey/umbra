@@ -11,20 +11,14 @@ from umbra.common.polar import angle_map, radius_map
 from umbra.common.terminal import cprint
 from umbra.hdr import equalization, io, weighting
 
-# In the sun-registered stacks, some pixels near the moon were covered by the moon in every frame of
-# their group, so the stack holds the moon there. A disk of this many moon radii, centred on the mean
-# moon position, contains all of them. The brightness fit ignores it, and only inside it may a pixel
-# be left uncovered by every stack.
-MOON_RADIUS_FACTOR = 1.15
-
 
 def compose(
     filepaths: Sequence[Path],
     headers: Sequence[astropy.io.fits.Header],
     low_threshold: float,
-    low_smoothness: float,
     high_threshold: float,
-    high_smoothness: float,
+    feather_radius: float,
+    moon_mask_margin: float | None,
     equalization_params: Sequence[equalization.EqualizationParams] | None = None,
 ) -> tuple[np.ndarray, astropy.io.fits.Header, list[equalization.EqualizationParams]]:
     """
@@ -34,7 +28,8 @@ def compose(
     corona, the shortest drowns the outer corona in noise. Walking from the longest exposure
     to the shortest, every stack is put on the brightness scale of the one before it and added
     to a weighted average, so that each pixel is drawn from the exposures that recorded it
-    within their usable range.
+    within their usable range. A stack's weight fades in over ``feather_radius`` pixels from the
+    edge of that range, so that no seam shows where the composite switches exposures.
 
     Parameters
     ----------
@@ -42,8 +37,15 @@ def compose(
         The stacks, longest exposure first.
     headers : sequence of headers
         The header of each stack.
-    low_threshold, low_smoothness, high_threshold, high_smoothness : float
-        The weighting parameters, in pixel values.
+    low_threshold, high_threshold : float
+        The range a pixel must lie in to be used, in pixel values. The longest exposure keeps the
+        pixels below it and the shortest those above it, since no other stack measures them.
+    feather_radius : float
+        How far a stack's weight takes to reach full strength from the edge of its valid mask.
+    moon_mask_margin : float or None
+        For sun-registered stacks, how far past its ``MOON-R`` each stack's moon mask extends. The
+        shortest stack is used inside its own, and the longer ones neither inside theirs nor inside the
+        shortest's. None for moon-registered stacks, whose moon is the one to keep.
     equalization_params : sequence of EqualizationParams or None
         For each stack after the first, the parameters that put it on the brightness of the previous one.
         None fits them with :func:`umbra.hdr.equalization.fit`.
@@ -63,7 +65,6 @@ def compose(
 
     center = np.array([geometry["MOON-X"], geometry["MOON-Y"]])
     moon_radius = cast(float, geometry["MOON-R"])
-    moon_mask = binary_disk(center, MOON_RADIUS_FACTOR * moon_radius, coords.Region.from_shape(shape))
     img_theta = angle_map(center[0], center[1], shape=shape[:2])
     # The angular variation fades to zero from the limb inwards, to avoid a discontinuity at the center.
     img_damping = np.clip(radius_map(center[0], center[1], shape=shape[:2]) / moon_radius, 0, 1)
@@ -74,6 +75,7 @@ def compose(
     sum_weights = np.zeros(shape[:2], dtype=np.float32)
     previous_mean = np.inf
     img_y, valid_y = None, None
+    shortest_moon_mask = None if moon_mask_margin is None else moon_mask(headers[-1], moon_mask_margin, shape)
     used_params: list[equalization.EqualizationParams] = []
     for index, filepath in enumerate(filepaths):
         cprint(f"Compositing {filepath.name} ({index + 1}/{num_stacks}):", style="bold", color="cyan")
@@ -89,15 +91,23 @@ def compose(
                 "keyword whose sort order matches irradiance, such as the exposure time.")
         previous_mean = current_mean
 
-        if index == 0:
-            longest_over_moon = img_x[moon_mask]
-        valid_x = weighting.in_range(img_x, low_threshold, high_threshold)
         # Each end of the ladder keeps the pixels no other stack measures: the longest exposure its
-        # dark ones, the shortest its bright ones. The fit mask above still rejects both.
-        low = (0.0, 0.0) if index == 0 else (low_threshold, low_smoothness)
-        high = (1.0, 0.0) if index == num_stacks - 1 else (high_threshold, high_smoothness)
-        weights = weighting.saturation_weighting(img_x, *low, *high)
-        weights = weights * exposure_times[index]
+        # dark ones, the shortest its bright ones. The fit still rejects them, since the neighbouring
+        # stack, darker or brighter still, does not keep them.
+        low = -np.inf if index == 0 else low_threshold
+        high = np.inf if index == num_stacks - 1 else high_threshold
+        valid_x = weighting.in_range(img_x, low, high)
+        if moon_mask_margin is not None:
+            assert shortest_moon_mask is not None
+            # The shortest exposure keeps its moon, so that some stack covers every pixel near the moon.
+            # The longer ones leave it the whole of its moon: where the moon moved between groups, they
+            # hold corona there, which would mix with its moon. Their weights then fade in from its moon's
+            # edge, over a stack that stays valid on both sides.
+            if index == num_stacks - 1:
+                valid_x |= shortest_moon_mask
+            else:
+                valid_x &= ~moon_mask(headers[index], moon_mask_margin, shape) & ~shortest_moon_mask
+        weights = weighting.feathered_weights(valid_x, feather_radius) * exposure_times[index]
         context.checkstate()
 
         # The longest exposure anchors the brightness scale, so there is nothing to fit it onto.
@@ -105,7 +115,7 @@ def compose(
             if equalization_params is None:
                 assert img_y is not None and valid_y is not None
                 cprint("Fitting the brightness onto the previous stack...", end=" ", flush=True)
-                params = equalization.fit(img_x, img_y, img_theta, valid_x & valid_y & ~moon_mask, center)
+                params = equalization.fit(img_x, img_y, img_theta, valid_x & valid_y, center)
                 print("Done.")
             else:
                 params = equalization_params[index - 1]
@@ -121,18 +131,23 @@ def compose(
         # The equalized stack carries the reference scale forward: it is what the next one is fitted onto.
         img_y, valid_y = img_x, valid_x
 
-    uncovered = sum_weights == 0
-    num_uncovered = int(np.count_nonzero(uncovered & ~moon_mask))
-    if num_uncovered:
+    num_zero_weight = int(np.count_nonzero(sum_weights == 0))
+    if num_zero_weight:
         raise ValueError(
-            f"{num_uncovered} pixels fall outside the usable range of every stack: saturated in the longer "
+            f"{num_zero_weight} pixels have zero weight in every stack: saturated in the longer "
             "exposures and below the noise floor in the shorter ones. Widen the gap between the weighting "
-            "thresholds, or shoot an intermediate exposure.")
-    # An uncovered pixel holds the moon in the short stacks and saturates the long ones. It lies inside
-    # the moon of the merged image, because the reference frame comes from the shortest group, so the
-    # merge replaces it. The longest exposure's value only keeps it finite and no darker than the moon.
-    hdr_img[uncovered] = longest_over_moon[uncovered[moon_mask]]
-    sum_weights[uncovered] = 1
+            "thresholds.")
     hdr_img /= channels.broadcast_over_channels(sum_weights, hdr_img)
 
     return hdr_img, fits.combine([fits.intersect(headers), geometry]), used_params
+
+
+def moon_mask(header: astropy.io.fits.Header, moon_mask_margin: float, shape: tuple[int, ...]) -> np.ndarray:
+    """
+    The pixels a sun-registered stack holds no corona at: its mean moon, ``moon_mask_margin`` wider.
+
+    A pixel the moon covered in every frame of the group is within the mean radius of the mean
+    position, by the triangle inequality, so this disk holds all of them.
+    """
+    center = np.array([header["MOON-X"], header["MOON-Y"]])
+    return binary_disk(center, cast(float, header["MOON-R"]) + moon_mask_margin, coords.Region.from_shape(shape))
