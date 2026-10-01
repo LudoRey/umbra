@@ -69,5 +69,6 @@ The stacks are put on a common brightness scale before they are averaged. Each s
 
 ## Merge
 
-The script `merge.py` merges the two HDR images of `hdr_dir` into `merged.fits`, written to `merged_dir`. It takes the moon-registered image inside the moon's disk and the sun-registered one outside it, with a transition annulus straddling the limb where the darker of the two is kept :
+The script `merge.py` merges the two HDR images of `hdr_dir` into `merged.fits`, written to `merged_dir`. It takes the moon-registered image inside the moon's disk and the sun-registered one outside it, with a transition annulus straddling the limb where the darker of the two is kept. The limb is at the largest `MOON-R` of the moon-registered stacks: every detection falls short of the real limb, since scattered light shrinks the moon in the long exposures and the short ones are clipped.
+- `moon_mask_margin` : how far past that `MOON-R` the limb is taken to be, in pixels. It must be large enough for the moon's disk to cover the moon completely.
 - `mask_feathering` : half-width of that annulus in pixels, i.e. how far the transition reaches on each side of the limb. It only needs to cover the fact that the limb is not a perfectly sharp disk (blur, lunar relief, residual registration error), so a few pixels is enough : a large value blurs lunar detail outwards and the inner corona inwards.

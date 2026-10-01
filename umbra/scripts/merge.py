@@ -14,6 +14,7 @@ def main(
     hdr_dir: str,
     merged_dir: str,
     # Merge
+    moon_mask_margin: float,
     mask_feathering: float,
     # Output
     output_format: imageio.Format = "float32",
@@ -25,7 +26,7 @@ def main(
     cprint("Merging the moon and sun images...", color="cyan", flush=True)
     center = np.array([moon_header["MOON-X"], moon_header["MOON-Y"]])
     radius = cast(float, moon_header["MOON-R"])
-    merged_img = merge.merge(sun_img, moon_img, center, radius, mask_feathering)
+    merged_img = merge.merge(sun_img, moon_img, center, radius, moon_mask_margin, mask_feathering)
     cprint("Moon and sun images merged.", color="green")
     context.emit_image(merged_img)
 

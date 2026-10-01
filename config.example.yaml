@@ -46,7 +46,7 @@ integration:
   sun_stacks_dir: *sun_stacks_dir
   group_keywords: *group_keywords
   outlier_threshold: 3
-  moon_mask_margin: 2
+  moon_mask_margin: 3
   mask_feathering: 10.0
   output_format: 'float32' # 'float32', 'uint16', or 'uint16-compressed'
 
@@ -58,11 +58,12 @@ hdr:
   low_threshold: 0.001
   high_threshold: 0.8 # if exptimes[i]/exptimes[i+1] = k, then high/low must exceed k, comfortably
   mask_feathering: 10.0
-  moon_mask_margin: 2.0
+  moon_mask_margin: 3
   output_format: 'float32' # 'float32', 'uint16', or 'uint16-compressed'
 
 merge:
   hdr_dir: *hdr_dir
   merged_dir: *merged_dir
+  moon_mask_margin: 3
   mask_feathering: 3.0
   output_format: 'float32' # 'float32', 'uint16', or 'uint16-compressed'
