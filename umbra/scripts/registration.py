@@ -58,7 +58,7 @@ def main(
         ref_moon_detection = moon_detections[anchor_index]
         moon_tform_from_first_anchor_to_ref = moon_tforms_from_first_anchor[anchor_index]
         sun_tform_from_first_anchor_to_ref = sun_tforms_from_first_anchor[anchor_index]
-    ref_moon_header, ref_sun_header = pipeline.update_headers(ref_header, ref_moon_detection)
+    ref_moon_header, ref_sun_header = pipeline.update_headers(ref_header, ref_moon_detection, ref_filename)
     imageio.write(moon_registered_dir / ref_filename, ref_img, ref_moon_header, format=output_format)
     imageio.write(sun_registered_dir / ref_filename, ref_img, ref_sun_header, format=output_format)
     cprint(f"Reference image processed successfully.", color='green')
@@ -80,7 +80,7 @@ def main(
         print(f"- Sun-moon delta (y): {sun_moon_translation[1]:>8.2f} px")
         moon_tform, sun_tform = pipeline.recreate_transforms(rotation, sun_moon_translation, ref_moon_detection.center, moon_detection.center)
         moon_registered_img, moon_header, sun_registered_img, sun_header = pipeline.apply_transforms(
-            img, header, moon_detection, moon_tform, sun_tform,
+            img, header, moon_detection, ref_filename, moon_tform, sun_tform,
         )
         imageio.write(moon_registered_dir / filename, moon_registered_img, moon_header, format=output_format)
         imageio.write(sun_registered_dir / filename, sun_registered_img, sun_header, format=output_format)
@@ -108,7 +108,7 @@ def main(
             print(f"- Sun-moon delta (y): {sun_moon_translation[1]:>8.2f} px")
             moon_tform, sun_tform = pipeline.recreate_transforms(rotation, sun_moon_translation, ref_moon_detection.center, moon_detection.center)
             moon_registered_img, moon_header, sun_registered_img, sun_header = pipeline.apply_transforms(
-                img, header, moon_detection, moon_tform, sun_tform,
+                img, header, moon_detection, ref_filename, moon_tform, sun_tform,
             )
             imageio.write(moon_registered_dir / filename, moon_registered_img, moon_header, format=output_format)
             imageio.write(sun_registered_dir / filename, sun_registered_img, sun_header, format=output_format)

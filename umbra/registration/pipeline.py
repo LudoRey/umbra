@@ -31,11 +31,15 @@ def resolve_ref_filename(
     group_keywords: Sequence[str],
 ) -> str:
     """Return the reference filename, auto-selecting if not provided."""
+    grouped_filepaths, filepath_to_header = imageio.list_groups(fits_dir, group_keywords)
     if not ref_filename:
-        grouped_filepaths, filepath_to_header = imageio.list_groups(fits_dir, group_keywords)
         ref_filename = registration.auto.select_reference(grouped_filepaths, filepath_to_header, group_keywords)
     else:
         validate_filenames(fits_dir, [ref_filename], "Reference")
+        group_keyword_values, group_filepaths = next(iter(grouped_filepaths.items()))
+        if fits_dir / ref_filename not in group_filepaths:
+            group_name = fits.format_group_name(group_keyword_values, group_keywords)
+            raise ValueError(f"Reference file {ref_filename} is not in the shortest exposure group ({group_name}).")
     return ref_filename
 
 
@@ -245,6 +249,7 @@ def interpolate_transforms_to_ref(
 def update_headers(
     header: astropy.io.fits.Header,
     moon_detection: registration.moon.Detection,
+    ref_filename: str,
     moon_tform: sk.transform.EuclideanTransform | None = None,
     sun_tform: sk.transform.EuclideanTransform | None = None,
 ) -> tuple[astropy.io.fits.Header, astropy.io.fits.Header]:
@@ -252,8 +257,9 @@ def update_headers(
     moon_center = moon_detection.center
     sun_registered_moon_center = sun_tform.inverse(moon_center)[0] if sun_tform is not None else moon_center
     moon_registered_moon_center = moon_tform.inverse(moon_center)[0] if moon_tform is not None else moon_center
-    moon_header = fits.update(header, registration.moon.keyword_cards(moon_registered_moon_center, moon_detection.radius))
-    sun_header = fits.update(header, registration.moon.keyword_cards(sun_registered_moon_center, moon_detection.radius))
+    ref_card = astropy.io.fits.Card('ALIGNREF', ref_filename, 'Reference image of the registration.')
+    moon_header = fits.update(header, [*registration.moon.keyword_cards(moon_registered_moon_center, moon_detection.radius), ref_card])
+    sun_header = fits.update(header, [*registration.moon.keyword_cards(sun_registered_moon_center, moon_detection.radius), ref_card])
     return moon_header, sun_header
 
 
@@ -261,6 +267,7 @@ def apply_transforms(
     img: np.ndarray,
     header: astropy.io.fits.Header,
     moon_detection: registration.moon.Detection,
+    ref_filename: str,
     moon_tform: sk.transform.EuclideanTransform,
     sun_tform: sk.transform.EuclideanTransform,
 ) -> tuple[np.ndarray, astropy.io.fits.Header, np.ndarray, astropy.io.fits.Header]:
@@ -270,5 +277,5 @@ def apply_transforms(
     """
     moon_registered_img = transform.warp(img, moon_tform.inverse.params)
     sun_registered_img = transform.warp(img, sun_tform.inverse.params)
-    moon_header, sun_header = update_headers(header, moon_detection, moon_tform, sun_tform)
+    moon_header, sun_header = update_headers(header, moon_detection, ref_filename, moon_tform, sun_tform)
     return moon_registered_img, moon_header, sun_registered_img, sun_header
