@@ -63,6 +63,11 @@ def intersect(headers: Sequence[Header]) -> Header:
     return Header([card for card in headers[0].cards if hash_card(card) in common])
 
 
+def select(header: Header, keywords: Sequence[str]) -> Header:
+    """The cards of ``header`` for ``keywords``, in that order."""
+    return Header([header.cards[keyword] for keyword in keywords])
+
+
 def aggregate(headers: Sequence[Header], reducers: dict[str, Callable[[list], Any]]) -> Header:
     """
     Merge a sequence of headers into one by reducing each given keyword across frames.

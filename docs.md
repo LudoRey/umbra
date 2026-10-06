@@ -46,11 +46,11 @@ The script `registration.py` simultaneously performs a moon-based and a sun-base
 
 The script `integration.py` stacks the registered images of `moon_registered_dir` and `sun_registered_dir` separately, one stack per group (see `group_keywords`), into `moon_stacks_dir` and `sun_stacks_dir`.
 
-Every group is stacked twice from the same exposures: once from the sun-registered images and once from the moon-registered ones. In the sun-registered images the corona is aligned but the moon drifts, so the moon has to be rejected; in the moon-registered images it is the other way around. Each stack records the mean position of the moon over its group.
+Every group is stacked twice from the same exposures: once from the sun-registered images and once from the moon-registered ones.
 
 The threshold `outlier_threshold` is used by the sigma-clipping routine and is given in units of standard deviation.
 
-When stacking the sun-registered images, the moon pixels are rejected to avoid "ghosting" artifacts. For each sub, a moon mask is computed, which depends on two parameters :
+When stacking the sun-registered images, the moon pixels are rejected to avoid "ghosting" artifacts. Each group keeps the moon of one frame, its <b>group reference</b>: the frame whose moon is closest to the reference image's. Every other frame rejects both its own moon and the group reference's, so the stack shows the group reference's moon and records its position. Each moon mask depends on two parameters :
 - `moon_mask_margin` : extra amount of pixels added to the radius of the moon mask. Increasing this parameter will lead to fewer artifacts at the cost of worse SNR : it should be as close to 0 as possible.
 - `mask_feathering` : width of the mask's edge in pixels. Increasing this parameter leads to a smoother transition at the cost of worse SNR.
 

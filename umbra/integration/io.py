@@ -1,10 +1,11 @@
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import cast
 
 import astropy.io.fits
 import numpy as np
-from umbra.common import context, convert, coords, imageio
+from umbra.common import context, convert, coords, fits, imageio
 from umbra.common.terminal import cprint
 
 # Reading a frame is part disk, part decompression, and the two want different widths: a few
@@ -46,6 +47,16 @@ def read_stack(
             raise
     print("Done.")
     return stack, headers
+
+
+def reference_filepath(headers: Sequence[astropy.io.fits.Header], registered_dir: Path | str) -> Path:
+    """The reference image that registration recorded in ``ALIGNREF``, which every registered image must agree on."""
+    filename = cast(str | None, fits.intersect(headers).get("ALIGNREF"))
+    if filename is None or not (Path(registered_dir) / filename).is_file():
+        raise ValueError(
+            f"The images of {registered_dir} do not all name the same reference image (ALIGNREF), or it is "
+            "missing from the folder. Register the images again.")
+    return Path(registered_dir) / filename
 
 
 def stack_filepath(stacks_dir: str, group_name: str) -> Path:
