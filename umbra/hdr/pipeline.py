@@ -43,9 +43,9 @@ def compose(
     mask_feathering : float
         How far a stack's weight takes to reach full strength from the edge of its valid mask.
     moon_mask_margin : float or None
-        For sun-registered stacks, how far past its ``MOON-R`` each stack's moon mask extends. The
-        shortest stack is used inside its own, and the longer ones neither inside theirs nor inside the
-        shortest's. None for moon-registered stacks, whose moon is the one to keep.
+        For sun-registered stacks, how far past ``MOON-R`` the moon masks extend. The shortest stack is
+        kept inside its own, the longer ones are rejected inside theirs and the shortest's. None for
+        moon-registered stacks.
     equalization_params : sequence of EqualizationParams or None
         For each stack after the first, the parameters that put it on the brightness of the previous one.
         None fits them with :func:`umbra.hdr.equalization.fit`.
@@ -67,7 +67,7 @@ def compose(
     center = np.array([geometry["MOON-X"], geometry["MOON-Y"]])
     moon_radius = cast(float, geometry["MOON-R"])
     img_theta = angle_map(center[0], center[1], shape=shape[:2])
-    # The angular variation fades to zero from the limb inwards, to avoid a discontinuity at the center.
+    # No angular variation at the moon's center, where the angle is undefined.
     img_damping = np.clip(radius_map(center[0], center[1], shape=shape[:2]) / moon_radius, 0, 1)
     cprint(f"Only pixels between {low_threshold:.5f} and {high_threshold:.5f} will be kept.")
 
@@ -82,8 +82,6 @@ def compose(
         cprint(f"Compositing {filepath.name} ({index + 1}/{num_stacks}):", style="bold", color="cyan")
         img_x, _ = imageio.read(filepath)
 
-        # The groups were sorted by keyword value, never by measured brightness. Check the two agree
-        # before fitting this stack onto a scale that could not represent it.
         current_mean = float(img_x.mean())
         if current_mean >= previous_mean:
             raise ValueError(
@@ -92,19 +90,12 @@ def compose(
                 "keyword whose sort order matches irradiance, such as the exposure time.")
         previous_mean = current_mean
 
-        # Each end of the ladder keeps the pixels no other stack measures: the longest exposure its
-        # dark ones, the shortest its bright ones. The fit still rejects them, since the neighbouring
-        # stack, darker or brighter still, does not keep them.
         low = -np.inf if index == 0 else low_threshold
         high = np.inf if index == num_stacks - 1 else high_threshold
         valid_x = weighting.in_range(img_x, low, high)
         if moon_mask_margin is not None:
             assert shortest_moon_mask is not None
-            # The shortest exposure keeps its moon, the reference image's, so that some stack covers every
-            # pixel near the moon. The longer ones each show the moon of their group reference, which they
-            # leave out, and leave it the whole of its moon: where the moon moved between the two, they
-            # hold corona there, which would mix with its moon. Their weights then fade in from its moon's
-            # edge, over a stack that stays valid on both sides.
+            # Only the shortest stack shows the reference image's moon.
             if index == num_stacks - 1:
                 valid_x |= shortest_moon_mask
             else:
@@ -112,7 +103,6 @@ def compose(
         weights = weighting.feathered_weights(valid_x, mask_feathering) * exposure_times[index]
         context.checkstate()
 
-        # The longest exposure anchors the brightness scale, so there is nothing to fit it onto.
         if index > 0:
             if equalization_params is None:
                 assert img_y is not None and valid_y is not None
@@ -129,8 +119,6 @@ def compose(
         sum_weights += weights
         context.emit_image(weighting.running_composite(hdr_img, sum_weights))
         cprint(f"Composited {filepath.name} ({index + 1}/{num_stacks}).", color="green")
-
-        # The equalized stack carries the reference scale forward: it is what the next one is fitted onto.
         img_y, valid_y = img_x, valid_x
 
     num_zero_weight = int(np.count_nonzero(sum_weights == 0))
@@ -145,8 +133,6 @@ def compose(
 
 
 def moon_mask(header: astropy.io.fits.Header, moon_mask_margin: float, shape: tuple[int, ...]) -> np.ndarray:
-    """
-    The pixels a sun-registered stack holds no corona at: the moon of its group reference, ``moon_mask_margin`` wider.
-    """
+    """The moon of a sun-registered stack's group reference, ``moon_mask_margin`` wider."""
     center = np.array([header["MOON-X"], header["MOON-Y"]])
     return binary_disk(center, cast(float, header["MOON-R"]) + moon_mask_margin, coords.Region.from_shape(shape))
