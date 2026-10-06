@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
 
@@ -5,7 +6,7 @@ import numpy as np
 
 from umbra.common import bayer, context, convert, coords
 from umbra.common.terminal import cprint
-from umbra.common.fits import Header, extract_bayer_pattern
+from umbra.common.fits import Header, extract_bayer_pattern, group_filepaths
 from umbra.common.imageio.extensions import BITMAP, FITS, RAW, SUPPORTED
 from umbra.common.imageio._backends import bitmap, fits, raw
 from umbra.common.imageio._backends.fits import Format
@@ -81,6 +82,15 @@ def list_files(dirpath: Path | str, *, extensions: frozenset[str] | None = None)
         for p in dirpath.iterdir()
         if p.is_file() and p.suffix.lower() in extensions
     )
+
+
+def list_groups(
+    dirpath: Path | str,
+    keywords: Sequence[str],
+) -> tuple[dict[tuple[str, ...], list[Path]], dict[Path, Header]]:
+    """The FITS files of a directory grouped by ``keywords`` as by :func:`umbra.common.fits.group_filepaths`, and the header of each file."""
+    filepath_to_header = {p: read_header(p) for p in list_files(dirpath, extensions=FITS)}
+    return group_filepaths(filepath_to_header, keywords), filepath_to_header
 
 
 def write(

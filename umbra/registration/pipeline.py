@@ -32,7 +32,8 @@ def resolve_ref_filename(
 ) -> str:
     """Return the reference filename, auto-selecting if not provided."""
     if not ref_filename:
-        ref_filename = registration.auto.select_reference(fits_dir, group_keywords)
+        grouped_filepaths, filepath_to_header = imageio.list_groups(fits_dir, group_keywords)
+        ref_filename = registration.auto.select_reference(grouped_filepaths, filepath_to_header, group_keywords)
     else:
         validate_filenames(fits_dir, [ref_filename], "Reference")
     return ref_filename
@@ -45,18 +46,18 @@ def resolve_anchor_filenames(
     num_clipped_pixels: float,
 ) -> list[str]:
     """Return a validated, sorted list of anchor filenames."""
-    filepaths = imageio.list_files(fits_dir, extensions=imageio.extensions.FITS)
-    filepath_to_header = {p: imageio.read_header(p) for p in filepaths}
+    grouped_filepaths, filepath_to_header = imageio.list_groups(fits_dir, group_keywords)
 
     try:
         filepath_to_timestamp = {p: fits.extract_timestamp(header) for p, header in filepath_to_header.items()}
     except ValueError:
         warnings.warn("Could not extract timestamps from FITS headers. All images will be selected as anchors.")
-        resolved_anchor_filenames = [p.name for p in filepaths]
+        resolved_anchor_filenames = [p.name for p in filepath_to_header]
 
     else:
         if not anchor_filenames:
-            resolved_anchor_filenames = registration.auto.select_anchors(fits_dir, group_keywords, num_clipped_pixels)
+            resolved_anchor_filenames = registration.auto.select_anchors(
+                grouped_filepaths, filepath_to_header, group_keywords, num_clipped_pixels)
         else:
             resolved_anchor_filenames = sorted(anchor_filenames, key=lambda f: filepath_to_timestamp[fits_dir / f])
             if len(resolved_anchor_filenames) < 2:
@@ -81,12 +82,10 @@ def resolve_remaining_filenames(
     anchor_filenames: Sequence[str],
 ) -> list[str]:
     """Return sorted filenames of non-ref, non-anchor FITS files in fits_dir."""
-    return sorted(
-        p.name for p in fits_dir.iterdir()
-        if p.suffix in imageio.extensions.FITS
-        and p.name != ref_filename
-        and p.name not in anchor_filenames
-    )
+    return [
+        p.name for p in imageio.list_files(fits_dir, extensions=imageio.extensions.FITS)
+        if p.name != ref_filename and p.name not in anchor_filenames
+    ]
 
 
 def preprocess_and_detect_moon(

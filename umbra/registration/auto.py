@@ -7,13 +7,12 @@ from umbra.common import fits, imageio
 from umbra.common.terminal import cprint
 
 def select_reference(
-    fits_dir: Path,
-    group_keywords: Sequence[str]
+    grouped_filepaths: dict[tuple[str, ...], list[Path]],
+    filepath_to_header: dict[Path, fits.Header],
+    group_keywords: Sequence[str],
 ) -> str:
     """Returns the middle image (by timestamp) from the darkest exposure group."""
     cprint("Selecting reference image:", style="bold", color="cyan")
-    filepath_to_header = {p: imageio.read_header(p) for p in imageio.list_files(fits_dir, extensions=imageio.extensions.FITS)}
-    grouped_filepaths = fits.group_filepaths(filepath_to_header, group_keywords)
     group_keyword_values, group_filepaths = next(iter(grouped_filepaths.items()))
     group_identifier = ', '.join([f'{k}={v}' for k, v in zip(group_keywords, group_keyword_values)])
     if group_identifier:
@@ -29,7 +28,8 @@ def select_reference(
     return reference_filename
 
 def select_anchors(
-    fits_dir: Path,
+    grouped_filepaths: dict[tuple[str, ...], list[Path]],
+    filepath_to_header: dict[Path, fits.Header],
     group_keywords: Sequence[str],
     num_bright_pixels: float,
     bright_relative_threshold: float = 0.8
@@ -40,8 +40,6 @@ def select_anchors(
     Basically, it's a measure of how saturated the image is. Typically, num_bright_pixels is taken from num_clipped_pixels (see moon module)
     """
     cprint("Selecting anchor images:", style="bold", color="cyan")
-    filepath_to_header = {p: imageio.read_header(p) for p in imageio.list_files(fits_dir, extensions=imageio.extensions.FITS)}
-    grouped_filepaths = fits.group_filepaths(filepath_to_header, group_keywords)
     anchor_filenames = []
     for group_keyword_values, group_filepaths in grouped_filepaths.items():
         group_identifier = ', '.join([f'{k}={v}' for k, v in zip(group_keywords, group_keyword_values)])

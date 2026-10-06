@@ -29,11 +29,12 @@ def main(
 
     The moon drifts in the sun-registered images, so it is rejected from their stacks.
     """
-    moon_groups, moon_headers = io.list_groups(moon_registered_dir, group_keywords)
-    sun_groups, sun_headers = io.list_groups(sun_registered_dir, group_keywords)
+    moon_groups, moon_headers = imageio.list_groups(moon_registered_dir, group_keywords)
+    sun_groups, sun_headers = imageio.list_groups(sun_registered_dir, group_keywords)
 
     cprint("Stacking the moon-registered images:", style="bold", color="cyan")
-    for group_name, filepaths in moon_groups.items():
+    for group_values, filepaths in moon_groups.items():
+        group_name = fits.format_group_name(group_values, group_keywords)
         cprint(f"Stacking {len(filepaths)} images{' from group ' + group_name if group_name else ''}:", color="cyan")
         img, header, _ = integration.integrate(filepaths, outlier_threshold)
         geometry = fits.aggregate([moon_headers[p] for p in filepaths], {"MOON-X": np.mean, "MOON-Y": np.mean, "MOON-R": np.mean})
@@ -44,7 +45,8 @@ def main(
     cprint("Stacking the sun-registered images:", style="bold", color="cyan")
     reject_moon = lambda stack, headers, region: integration.rejection.moon_rejection(
         stack, headers, moon_mask_margin, mask_feathering, region)
-    for group_name, filepaths in sun_groups.items():
+    for group_values, filepaths in sun_groups.items():
+        group_name = fits.format_group_name(group_values, group_keywords)
         cprint(f"Stacking {len(filepaths)} images{' from group ' + group_name if group_name else ''}:", color="cyan")
         img, header, _ = integration.integrate(filepaths, outlier_threshold, reject_moon)
         # The moon drifts in the sun-registered images, so the stack records its mean position.

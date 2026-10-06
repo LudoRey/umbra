@@ -22,8 +22,7 @@ HDR_SUN_FILENAME = "hdr_sun.fits"
 
 def list_stacks(stacks_dir: str, group_keywords: Sequence[str]) -> tuple[list[Path], list[astropy.io.fits.Header]]:
     """The stacks of ``stacks_dir``, longest exposure first, with their headers."""
-    filepath_to_header = {p: imageio.read_header(p) for p in imageio.list_files(stacks_dir, extensions=imageio.extensions.FITS)}
-    grouped_filepaths = fits.group_filepaths(filepath_to_header, group_keywords)
+    grouped_filepaths, filepath_to_header = imageio.list_groups(stacks_dir, group_keywords)
     # Groups come in ascending keyword order; compositing runs the other way, from the longest
     # exposure down. That the keyword order really is exposure order is checked as each stack is read.
     filepaths = single_filepaths(grouped_filepaths, group_keywords, stacks_dir)[::-1]

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import astropy.io.fits
 import numpy as np
-from umbra.common import context, convert, coords, fits, imageio
+from umbra.common import context, convert, coords, imageio
 from umbra.common.terminal import cprint
 
 # Reading a frame is part disk, part decompression, and the two want different widths: a few
@@ -46,17 +46,6 @@ def read_stack(
             raise
     print("Done.")
     return stack, headers
-
-
-def list_groups(
-    registered_dir: str,
-    group_keywords: Sequence[str],
-) -> tuple[dict[str, list[Path]], dict[Path, astropy.io.fits.Header]]:
-    """The frames of ``registered_dir`` by group name, and the header of each frame."""
-    filepath_to_header = {p: imageio.read_header(p) for p in imageio.list_files(registered_dir, extensions=imageio.extensions.FITS)}
-    grouped_filepaths = fits.group_filepaths(filepath_to_header, group_keywords)
-    groups = {fits.format_group_name(values, group_keywords): filepaths for values, filepaths in grouped_filepaths.items()}
-    return groups, filepath_to_header
 
 
 def stack_filepath(stacks_dir: str, group_name: str) -> Path:
