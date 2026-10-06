@@ -98,18 +98,10 @@ def read_exposure_times(headers: Sequence[astropy.io.fits.Header], filepaths: Se
     return exposure_times
 
 
-def read_moon_geometry(headers: Sequence[astropy.io.fits.Header], stacks_dir: Path | str) -> astropy.io.fits.Header:
-    """
-    The moon's mean position and largest radius across the stacks.
-
-    In the moon-registered stacks the moon sits at the reference position. In the sun-registered
-    stacks each position is already a mean over a group, and the result is the mean over the capture.
-    The radius is the largest because every detection falls short of the real limb: scattered light
-    shrinks the moon in the long exposures, and the short ones are clipped.
-    """
-    geometry = fits.aggregate(headers, {"MOON-X": np.mean, "MOON-Y": np.mean, "MOON-R": np.max})
-    missing = [keyword for keyword in MOON_KEYWORDS if keyword not in geometry]
+def read_moon_geometry(header: astropy.io.fits.Header, filepath: Path) -> astropy.io.fits.Header:
+    """The moon a stack records."""
+    missing = [keyword for keyword in MOON_KEYWORDS if keyword not in header]
     if missing:
-        raise ValueError(f"The stacks in {stacks_dir} carry no moon geometry ({', '.join(missing)}); "
-                         "they were not produced by the integration step.")
-    return geometry
+        raise ValueError(f"{filepath.name} carries no moon geometry ({', '.join(missing)}); "
+                         "it was not produced by the integration step.")
+    return fits.select(header, MOON_KEYWORDS)

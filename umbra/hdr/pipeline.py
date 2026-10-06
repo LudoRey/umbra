@@ -55,12 +55,13 @@ def compose(
     hdr_img : np.ndarray
         The composite, on the brightness scale of the longest exposure.
     header : astropy.io.fits.Header
-        The header common to the stacks, with their mean moon geometry.
+        The header common to the stacks, with the moon geometry of the shortest. For sun-registered
+        stacks, that is the moon of the reference image, the one the composite shows.
     equalization_params : list of EqualizationParams
         The parameters used for each stack after the first.
     """
     shape = fits.extract_shape(headers[0])
-    geometry = io.read_moon_geometry(headers, filepaths[0].parent)
+    geometry = io.read_moon_geometry(headers[-1], filepaths[-1])
     exposure_times = io.read_exposure_times(headers, filepaths)
 
     center = np.array([geometry["MOON-X"], geometry["MOON-Y"]])
@@ -99,8 +100,9 @@ def compose(
         valid_x = weighting.in_range(img_x, low, high)
         if moon_mask_margin is not None:
             assert shortest_moon_mask is not None
-            # The shortest exposure keeps its moon, so that some stack covers every pixel near the moon.
-            # The longer ones leave it the whole of its moon: where the moon moved between groups, they
+            # The shortest exposure keeps its moon, the reference image's, so that some stack covers every
+            # pixel near the moon. The longer ones each show the moon of their group reference, which they
+            # leave out, and leave it the whole of its moon: where the moon moved between the two, they
             # hold corona there, which would mix with its moon. Their weights then fade in from its moon's
             # edge, over a stack that stays valid on both sides.
             if index == num_stacks - 1:
@@ -144,10 +146,7 @@ def compose(
 
 def moon_mask(header: astropy.io.fits.Header, moon_mask_margin: float, shape: tuple[int, ...]) -> np.ndarray:
     """
-    The pixels a sun-registered stack holds no corona at: its mean moon, ``moon_mask_margin`` wider.
-
-    A pixel the moon covered in every frame of the group is within the mean radius of the mean
-    position, by the triangle inequality, so this disk holds all of them.
+    The pixels a sun-registered stack holds no corona at: the moon of its group reference, ``moon_mask_margin`` wider.
     """
     center = np.array([header["MOON-X"], header["MOON-Y"]])
     return binary_disk(center, cast(float, header["MOON-R"]) + moon_mask_margin, coords.Region.from_shape(shape))
