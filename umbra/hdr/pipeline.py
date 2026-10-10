@@ -7,7 +7,7 @@ import numpy as np
 
 from umbra.common import channels, context, coords, fits, imageio
 from umbra.common.disk import binary_disk
-from umbra.common.polar import angle_map, radius_map
+from umbra.common.polar import angle_map
 from umbra.common.terminal import cprint
 from umbra.hdr import equalization, io, weighting
 
@@ -65,10 +65,7 @@ def compose(
     exposure_times = io.read_exposure_times(headers, filepaths)
 
     center = np.array([geometry["MOON-X"], geometry["MOON-Y"]])
-    moon_radius = cast(float, geometry["MOON-R"])
     img_theta = angle_map(center[0], center[1], shape=shape[:2])
-    # No angular variation at the moon's center, where the angle is undefined.
-    img_damping = np.clip(radius_map(center[0], center[1], shape=shape[:2]) / moon_radius, 0, 1)
     cprint(f"Only pixels between {low_threshold:.5f} and {high_threshold:.5f} will be kept.")
 
     num_stacks = len(filepaths)
@@ -111,7 +108,7 @@ def compose(
                 print("Done.")
             else:
                 params = equalization_params[index - 1]
-            img_x = equalization.apply(img_x, params, img_theta, img_damping)
+            img_x = equalization.apply(img_x, params, img_theta)
             used_params.append(params)
             context.checkstate()
 

@@ -75,20 +75,15 @@ def fit_angular_variation(x: np.ndarray, theta: np.ndarray, y: np.ndarray, scale
     X = evaluate_trigonometric_basis(theta, degree) * scaled[:, None]
     return np.linalg.lstsq(X, (y - pedestal) - scaled, rcond=None)[0]
 
-def build_variation_map(img_theta: np.ndarray, img_damping: np.ndarray, coeffs: np.ndarray,
-                        lut_size: int = 10000) -> np.ndarray:
-    """
-    Evaluate the fitted ``v(theta)`` at every pixel of the frame.
-
-    ``img_damping`` scales down how far ``v`` departs from 1.
-    """
+def build_variation_map(img_theta: np.ndarray, coeffs: np.ndarray, lut_size: int = 10000) -> np.ndarray:
+    """Evaluate the fitted ``v(theta)`` at every pixel of the frame."""
     degree = len(coeffs) // 2
     lut_theta = np.linspace(0, 2*np.pi, lut_size, dtype=np.float32)
     lut_values = evaluate_trigonometric_basis(lut_theta, degree) @ coeffs.astype(np.float32)
 
     # Convert the angles to indices of the LUT
     img_lut_index = np.rint(img_theta * ((lut_size - 1) / (2*np.pi))).astype(np.int32)
-    return 1 + lut_values[img_lut_index]*img_damping
+    return 1 + lut_values[img_lut_index]
 
 @dataclass(frozen=True)
 class EqualizationParams:
@@ -115,15 +110,15 @@ def fit(img_x: np.ndarray, img_y: np.ndarray, img_theta: np.ndarray, mask: np.nd
     coeffs = fit_angular_variation(sample_x, img_theta[rows, cols], sample_y, scale, pedestal, degree)
     return EqualizationParams(scale, pedestal, coeffs)
 
-def apply(img: np.ndarray, params: EqualizationParams, img_theta: np.ndarray, img_damping: np.ndarray) -> np.ndarray:
+def apply(img: np.ndarray, params: EqualizationParams, img_theta: np.ndarray) -> np.ndarray:
     """
     The image ``o + v(theta)*s*(img - o)``, for the scale, pedestal and angular variation in ``params``.
 
-    ``img_theta`` and ``img_damping`` are only read when ``params`` holds an angular variation.
+    ``img_theta`` is only read when ``params`` holds an angular variation.
     """
     factor = params.scale
     if params.variation_coeffs is not None:
-        img_variation = build_variation_map(img_theta, img_damping, params.variation_coeffs)
+        img_variation = build_variation_map(img_theta, params.variation_coeffs)
         factor = channels.broadcast_over_channels(params.scale * img_variation, img)
     equalized = img - params.pedestal
     equalized *= factor
