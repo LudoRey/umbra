@@ -53,7 +53,8 @@ def compose(
     Returns
     -------
     hdr_img : np.ndarray
-        The composite, on the brightness scale of the longest exposure.
+        The composite, on the brightness scale of the shortest exposure, clipped to [0, 1]. Wherever the
+        shortest stack is used alone, the composite is that stack, up to the angular factor of its fit.
     header : astropy.io.fits.Header
         The header common to the stacks, with the moon geometry of the shortest. For sun-registered
         stacks, that is the moon of the reference image, the one the composite shows.
@@ -124,6 +125,11 @@ def compose(
             "exposures and below the noise floor in the shorter ones. Widen the gap between the weighting "
             "thresholds.")
     hdr_img /= channels.broadcast_over_channels(sum_weights, hdr_img)
+    # Every stack was fitted onto the longest exposure; inverting the shortest stack's scale brings them onto its own.
+    shortest = used_params[-1]
+    hdr_img = equalization.apply(
+        hdr_img, equalization.EqualizationParams(1 / shortest.scale, shortest.pedestal, None), img_theta)
+    np.clip(hdr_img, 0, 1, out=hdr_img)
 
     return hdr_img, fits.combine([fits.intersect(headers), geometry]), used_params
 

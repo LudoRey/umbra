@@ -65,7 +65,7 @@ A sensor only records brightness faithfully over part of its range: values appro
 
 Each sun-registered stack's moon mask covers the moon of its group reference. The shortest stack keeps the pixels inside its moon mask, whatever their level, and the longer ones reject them too, so every pixel near the moon has a weight and the longer stacks fade in from that one edge. The shortest stack's group reference is the reference image, so `hdr_sun.fits` holds the moon of the reference image and records its geometry.
 
-The stacks are put on a common brightness scale before they are averaged. Each sun-registered stack is fitted onto the next longer exposure, on the pixels both recorded within their usable range. The fit first finds one scale and one black pedestal for the whole frame, then a factor varying with the angle around the moon, so it absorbs not only the exposure ratio but the illumination variations over the course of totality. The moon-registered stacks come from the same frames, so they reuse the scale and pedestal of the sun-registered fit.
+The stacks are put on a common brightness scale before they are averaged. Each sun-registered stack is fitted onto the next longer exposure, on the pixels both recorded within their usable range. The fit first finds one scale and one black pedestal for the whole frame, then a factor varying with the angle around the moon, so it absorbs not only the exposure ratio but the illumination variations over the course of totality. The moon-registered stacks come from the same frames, so they reuse the scale and pedestal of the sun-registered fit. Both images are on the brightness scale of the shortest stack, clipped to [0, 1].
 
 ## Merge
 

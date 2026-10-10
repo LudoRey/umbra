@@ -26,7 +26,7 @@ def main(
 
     The brightness fit runs on the sun-registered stacks, where the corona is sharp. The
     moon-registered stacks come from the same frames, so they reuse its global fits, and both
-    images end up on the same scale.
+    images end up on the scale of the shortest stack.
 
     The two thresholds are fractions of the range between the black and white points
     (:func:`umbra.hdr.io.measure_black_and_white_points`) of the moon-registered stacks. The mask feathering
@@ -57,11 +57,6 @@ def main(
     cprint("Moon-registered stacks composed.", color="green")
     context.checkstate()
 
-    # Fitting onto the longest exposure's scale pushes the inner corona well past 1, so the
-    # composites are rescaled to [0,1], by the same divisor to keep them on the same scale.
-    divisor = max(float(sun_img.max()), float(moon_img.max()))
-    sun_img /= divisor
-    moon_img /= divisor
     imageio.write(Path(hdr_dir) / io.HDR_SUN_FILENAME, sun_img, sun_header, format=output_format)
     imageio.write(Path(hdr_dir) / io.HDR_MOON_FILENAME, moon_img, moon_header, format=output_format)
     context.emit_image(moon_img)
