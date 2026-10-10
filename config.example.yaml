@@ -55,7 +55,7 @@ hdr:
   sun_stacks_dir: *sun_stacks_dir
   hdr_dir: *hdr_dir
   group_keywords: *group_keywords
-  low_threshold: 0.001
+  low_threshold: 0.01
   high_threshold: 0.8 # if exptimes[i]/exptimes[i+1] = k, then high/low must exceed k, comfortably
   mask_feathering: 10.0
   moon_mask_margin: 3
