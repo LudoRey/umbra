@@ -46,7 +46,7 @@ The script `registration.py` simultaneously performs a moon-based and a sun-base
 
 The script `integration.py` stacks the registered images of `moon_registered_dir` and `sun_registered_dir` separately, one stack per group (see `group_keywords`), into `moon_stacks_dir` and `sun_stacks_dir`.
 
-Every group is stacked twice from the same exposures: once from the sun-registered images and once from the moon-registered ones.
+Every group is stacked twice from the same exposures: once from the sun-registered images and once from the moon-registered ones. Every stack records the number of images stacked in `NSTACKED`.
 
 The threshold `outlier_threshold` is used by the sigma-clipping routine and is given in units of standard deviation.
 

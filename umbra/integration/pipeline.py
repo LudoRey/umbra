@@ -48,7 +48,7 @@ def integrate(
     img : np.ndarray
         The stacked image of shape (H, W) or (H, W, C).
     header : astropy.io.fits.Header
-        The header common to all stacked images.
+        The header common to all stacked images, with their number in ``NSTACKED``.
     total_weights : np.ndarray
         The average weights used per pixel, of shape (H, W) or (H, W, C). Doubles as a rejection
         map. When ``weight_fn`` is None, it is the fraction of non-rejected frames per pixel.
@@ -97,8 +97,7 @@ def integrate(
         del stack, weights
         gc.collect()
 
-    output_header = fits.intersect(headers)
-    return img, output_header, total_weights
+    return img, stack_header(headers), total_weights
 
 
 def integrate_no_rejection(
@@ -123,7 +122,7 @@ def integrate_no_rejection(
     img : np.ndarray
         The stacked image of shape (H, W) or (H, W, C).
     header : astropy.io.fits.Header
-        The header common to all stacked images.
+        The header common to all stacked images, with their number in ``NSTACKED``.
     total_weights : np.ndarray
         Uniform weights of ones (every frame contributes to every pixel), kept for interface
         parity with :func:`integrate`. Doubles as a rejection map.
@@ -145,5 +144,10 @@ def integrate_no_rejection(
     context.emit_image(img)
 
     total_weights = np.ones(shape, dtype=np.float32)
-    output_header = fits.intersect(headers)
-    return img, output_header, total_weights
+    return img, stack_header(headers), total_weights
+
+
+def stack_header(headers: Sequence[astropy.io.fits.Header]) -> astropy.io.fits.Header:
+    """The header common to the stacked images, with their number in ``NSTACKED``."""
+    count = astropy.io.fits.Card("NSTACKED", len(headers), "Number of images stacked.")
+    return fits.update(fits.intersect(headers), [count])
