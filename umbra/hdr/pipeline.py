@@ -66,7 +66,6 @@ def compose(
 
     center = np.array([geometry["MOON-X"], geometry["MOON-Y"]])
     img_theta = angle_map(center[0], center[1], shape=shape[:2])
-    cprint(f"Only pixels between {low_threshold:.5f} and {high_threshold:.5f} will be kept.")
 
     num_stacks = len(filepaths)
     hdr_img = np.zeros(shape, dtype=np.float32)

@@ -41,6 +41,7 @@ def main(
     low_threshold = black_point + low_threshold * dynamic_range
     high_threshold = black_point + high_threshold * dynamic_range
     cprint(f"Detected a black point at {black_point:.5f} and a white point at {white_point:.5f}.")
+    cprint(f"Only pixels between {low_threshold:.5f} and {high_threshold:.5f} will be kept.")
 
     cprint("Composing the sun-registered stacks:", style="bold", color="cyan")
     sun_img, sun_header, sun_params = pipeline.compose(
