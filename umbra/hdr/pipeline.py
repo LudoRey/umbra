@@ -63,7 +63,7 @@ def compose(
     """
     shape = fits.extract_shape(headers[0])
     geometry = io.read_moon_geometry(headers[-1], filepaths[-1])
-    exposure_times = io.read_exposure_times(headers, filepaths)
+    total_exposures = io.read_total_exposures(headers, filepaths)
 
     center = np.array([geometry["MOON-X"], geometry["MOON-Y"]])
     img_theta = angle_map(center[0], center[1], shape=shape[:2])
@@ -97,7 +97,7 @@ def compose(
                 valid_x |= shortest_moon_mask
             else:
                 valid_x &= ~moon_mask(headers[index], moon_mask_margin, shape) & ~shortest_moon_mask
-        weights = weighting.feathered_weights(valid_x, mask_feathering) * exposure_times[index]
+        weights = weighting.feathered_weights(valid_x, mask_feathering) * total_exposures[index]
         context.checkstate()
 
         if index > 0:

@@ -97,6 +97,17 @@ def read_exposure_times(headers: Sequence[astropy.io.fits.Header], filepaths: Se
     return exposure_times
 
 
+def read_total_exposures(headers: Sequence[astropy.io.fits.Header], filepaths: Sequence[Path]) -> list[float]:
+    """
+    The exposure time of each stack times the number of images it holds, ``NSTACKED``.
+
+    A stack of ten 1 s frames collects as much light as one 10 s frame. An image without
+    ``NSTACKED`` was not stacked, and counts as one.
+    """
+    counts = [int(cast(int, header.get("NSTACKED", 1))) for header in headers]
+    return [time * count for time, count in zip(read_exposure_times(headers, filepaths), counts)]
+
+
 def read_moon_geometry(header: astropy.io.fits.Header, filepath: Path) -> astropy.io.fits.Header:
     """The moon a stack records."""
     missing = [keyword for keyword in MOON_KEYWORDS if keyword not in header]
