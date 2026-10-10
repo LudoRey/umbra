@@ -26,7 +26,7 @@ pip install -e .
 The main scripts are located in `umbra/scripts`. All parameters are defined in the configuration file `config.example.yaml`: you should copy this file to `config.yaml` and change the parameters as needed!
 
 Some parameters are shared among different scripts, and are defined at the top of `config.yaml`:
-- `raw_dir`, `fits_dir`, `moon_registered_dir`, `sun_registered_dir`, `moon_stacks_dir`, `sun_stacks_dir`, `hdr_dir`, `merged_dir` : Input/output directories for the scripts.
+- `raw_dir`, `fits_dir`, `moon_registered_dir`, `sun_registered_dir`, `moon_stacks_dir`, `sun_stacks_dir`, `hdr_dir` : Input/output directories for the scripts.
 - `image_scale` : Resolution in arcseconds/pixel.
 - `group_keywords` : List of FITS keywords corresponding to settings that vary across the exposures (typically, "EXPTIME" and optionally "ISOSPEED" or "GAIN" if the gain was changed). These keywords will automatically determine groups of images to be stacked together.
 
@@ -56,19 +56,17 @@ When stacking the sun-registered images, the moon pixels are rejected to avoid "
 
 ## HDR composition
 
-The script `hdr.py` composes the stacks of each alignment into one high-dynamic-range image, written to `hdr_dir`: `hdr_moon.fits` from `moon_stacks_dir` and `hdr_sun.fits` from `sun_stacks_dir`. It expects one stack per group, so the same `group_keywords` must be used as during integration.
+The script `hdr.py` composes the stacks of each alignment into one high-dynamic-range image, from `moon_stacks_dir` and `sun_stacks_dir`, then merges the two into `hdr.fits`, written to `hdr_dir`. It expects one stack per group, so the same `group_keywords` must be used as during integration.
 
 A sensor only records brightness faithfully over part of its range: values approaching the white point are already compressed, and values approaching the black point are noise-dominated, so both ends have to be rejected. So is the moon in the longer sun-registered stacks.
 - `low_threshold`, `high_threshold` : pixels above `high_threshold` or below `low_threshold` are rejected, except that the longest exposure keeps the dark ones and the shortest the bright ones. Decrease `low_threshold` or increase `high_threshold` if brightness equalization fails due to insufficient overlap. Decrease `high_threshold` if saturated pixels leak through.
 - `mask_feathering` : a stack's weight rises from zero at the edge of its valid mask to full strength `mask_feathering` pixels inside it. This avoids seams where the composite switches exposures.
-- `moon_mask_margin` : how far past `MOON-R` the moon mask of each sun-registered stack extends, in pixels. It must be large enough for the mask to cover the moon completely; for stacks, it must be at least the `moon_mask_margin` used during integration.
+- `moon_mask_margin` : how far past `MOON-R` the moon mask of each sun-registered stack extends, in pixels. It must be large enough for the mask to cover the moon completely; for stacks, it must be at least the `moon_mask_margin` used during integration. It also sets the width of the merge.
 
-Each sun-registered stack's moon mask covers the moon of its group reference. The shortest stack keeps the pixels inside its moon mask, whatever their level, and the longer ones reject them too, so every pixel near the moon has a weight and the longer stacks fade in from that one edge. The shortest stack's group reference is the reference image, so `hdr_sun.fits` holds the moon of the reference image and records its geometry.
+Each sun-registered stack's moon mask covers the moon of its group reference. The shortest stack keeps the pixels inside its moon mask, whatever their level, and the longer ones reject them too, so every pixel near the moon has a weight and the longer stacks fade in from that one edge. The shortest stack's group reference is the reference image, so the sun-registered image holds the moon of the reference image. The merge uses that moon, and `hdr.fits` records it.
 
-The stacks are put on a common brightness scale before they are averaged. Each sun-registered stack is fitted onto the next longer exposure, on the pixels both recorded within their usable range. The fit first finds one scale and one black pedestal for the whole frame, then a factor varying with the angle around the moon, so it absorbs not only the exposure ratio but the illumination variations over the course of totality. The moon-registered stacks come from the same frames, so they reuse the scale and pedestal of the sun-registered fit. Both images are on the brightness scale of the shortest stack, clipped to [0, 1].
+The stacks are put on a common brightness scale before they are averaged. Each sun-registered stack is fitted onto the next longer exposure, on the pixels both recorded within their usable range. The fit first finds one scale and one black pedestal for the whole frame, then a factor varying with the angle around the moon, so it absorbs not only the exposure ratio but the illumination variations over the course of totality. The moon-registered stacks come from the same frames, so they reuse the scale and pedestal of the sun-registered fit. Both composites, and so `hdr.fits`, are on the brightness scale of the shortest stack, clipped to [0, 1].
 
-## Merge
-
-The script `merge.py` merges the two HDR images of `hdr_dir` into `merged.fits`, written to `merged_dir`. It takes the moon-registered image inside the moon's disk and the sun-registered one outside it, with a transition annulus straddling the limb where the darker of the two is kept. The limb is at the largest `MOON-R` of the moon-registered stacks: every detection falls short of the real limb, since scattered light shrinks the moon in the long exposures and the short ones are clipped.
-- `moon_mask_margin` : how far past that `MOON-R` the limb is taken to be, in pixels. It must be large enough for the moon's disk to cover the moon completely.
-- `mask_feathering` : half-width of that annulus in pixels, i.e. how far the transition reaches on each side of the limb. It only needs to cover the fact that the limb is not a perfectly sharp disk (blur, lunar relief, residual registration error), so a few pixels is enough : a large value blurs lunar detail outwards and the inner corona inwards.
+Inside its moon mask, the sun-registered image is the shortest stack alone, with the noise of a single frame. The merge takes the moon-registered image there. Its weight is the product of two:
+- by distance: 1 at `MOON-R`, falling to 0 at `MOON-R` plus `moon_mask_margin`;
+- by brightness: 1 where the sun-registered image is below `low_threshold`, falling to 0 at the 90th percentile of the sun-registered image over the last pixel of the moon mask. Prominences are brighter than that percentile, so they stay in the sun-registered image.

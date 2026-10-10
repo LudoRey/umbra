@@ -16,8 +16,7 @@ EXPOSURE_KEYWORDS = ("EXPTIME", "EXPOSURE")
 
 MOON_KEYWORDS = ("MOON-X", "MOON-Y", "MOON-R")
 
-HDR_MOON_FILENAME = "hdr_moon.fits"
-HDR_SUN_FILENAME = "hdr_sun.fits"
+HDR_FILENAME = "hdr.fits"
 
 
 def list_stacks(stacks_dir: str, group_keywords: Sequence[str]) -> tuple[list[Path], list[astropy.io.fits.Header]]:

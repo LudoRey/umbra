@@ -7,7 +7,7 @@ from umbra.common import channels
 
 def in_range(img: np.ndarray, low: float, high: float) -> np.ndarray:
     """Mask of the pixels whose every channel lies strictly within ``[low, high]``."""
-    lowest, highest = _channel_bounds(img)
+    lowest, highest = channel_bounds(img)
     return (lowest > low) & (highest < high)
 
 
@@ -24,7 +24,7 @@ def feathered_weights(valid: np.ndarray, feathering: float) -> np.ndarray:
     return np.minimum(distance / feathering, 1)
 
 
-def _channel_bounds(img: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def channel_bounds(img: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The per-pixel minimum and maximum over the channels, which a mono image does not have."""
     if img.ndim == 2:
         return img, img

@@ -1,10 +1,13 @@
 import dataclasses
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
+
+import numpy as np
 
 from umbra.common import context, imageio
 from umbra.common.terminal import cprint
-from umbra.hdr import io, pipeline
+from umbra.hdr import io, merge, pipeline
 
 
 def main(
@@ -22,11 +25,11 @@ def main(
     output_format: imageio.Format = "float32",
 ) -> None:
     """
-    Compose the stacks of each alignment into one HDR image per alignment.
+    Compose the stacks of each alignment into one HDR image per alignment, and merge the two across the moon's limb.
 
     The brightness fit runs on the sun-registered stacks, where the corona is sharp. The
     moon-registered stacks come from the same frames, so they reuse its global fits, and both
-    images end up on the scale of the shortest stack.
+    images end up on the scale of the shortest stack. The merge is :func:`umbra.hdr.merge.merge`.
 
     The two thresholds are fractions of the range between the black and white points
     (:func:`umbra.hdr.io.measure_black_and_white_points`) of the moon-registered stacks. The mask feathering
@@ -51,15 +54,20 @@ def main(
     cprint("Composing the moon-registered stacks:", style="bold", color="cyan")
     # The moon-registered stacks keep the global fits only, without the angular variation.
     moon_params = [dataclasses.replace(params, variation_coeffs=None) for params in sun_params]
-    moon_img, moon_header, _ = pipeline.compose(
+    moon_img, _, _ = pipeline.compose(
         moon_filepaths, moon_headers, low_threshold, high_threshold, mask_feathering, None,
         equalization_params=moon_params)
     cprint("Moon-registered stacks composed.", color="green")
     context.checkstate()
 
-    imageio.write(Path(hdr_dir) / io.HDR_SUN_FILENAME, sun_img, sun_header, format=output_format)
-    imageio.write(Path(hdr_dir) / io.HDR_MOON_FILENAME, moon_img, moon_header, format=output_format)
-    context.emit_image(moon_img)
+    cprint("Merging the moon-registered and sun-registered images...", color="cyan", flush=True)
+    # The sun-registered composite's moon is the reference image's, which it shows inside the moon mask.
+    center = np.array([sun_header["MOON-X"], sun_header["MOON-Y"]])
+    merged_img = merge.merge(
+        sun_img, moon_img, center, cast(float, sun_header["MOON-R"]), moon_mask_margin, low_threshold)
+    cprint("Moon-registered and sun-registered images merged.", color="green")
+    imageio.write(Path(hdr_dir) / io.HDR_FILENAME, merged_img, sun_header, format=output_format)
+    context.emit_image(merged_img)
     cprint("HDR composition completed successfully.", style="bold", color="green")
 
 
