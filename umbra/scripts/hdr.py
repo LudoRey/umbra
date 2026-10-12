@@ -45,28 +45,25 @@ def main(
     high_threshold = black_point + high_threshold * dynamic_range
     cprint(f"Detected a black point at {black_point:.5f} and a white point at {white_point:.5f}.")
     cprint(f"Only pixels between {low_threshold:.5f} and {high_threshold:.5f} will be kept.")
+    cprint("Black and white points measured successfully.", color="green")
 
-    cprint("Composing the sun-registered stacks:", style="bold", color="cyan")
     sun_img, sun_header, sun_params = pipeline.compose(
         sun_filepaths, sun_headers, low_threshold, high_threshold, mask_feathering, moon_mask_margin)
-    cprint("Sun-registered stacks composed.", color="green")
     context.checkstate()
-    cprint("Composing the moon-registered stacks:", style="bold", color="cyan")
     # The moon-registered stacks keep the global fits only, without the angular variation.
     moon_params = [dataclasses.replace(params, variation_coeffs=None) for params in sun_params]
     moon_img, _, _ = pipeline.compose(
         moon_filepaths, moon_headers, low_threshold, high_threshold, mask_feathering, None,
         equalization_params=moon_params)
-    cprint("Moon-registered stacks composed.", color="green")
     context.checkstate()
 
-    cprint("Merging the moon-registered and sun-registered images...", color="cyan", flush=True)
+    cprint("Merging the moon-registered and sun-registered composites:", style="bold", color="cyan")
     # The sun-registered composite's moon is the reference image's, which it shows inside the moon mask.
     center = np.array([sun_header["MOON-X"], sun_header["MOON-Y"]])
     merged_img = merge.merge(
         sun_img, moon_img, center, cast(float, sun_header["MOON-R"]), moon_mask_margin, low_threshold)
-    cprint("Moon-registered and sun-registered images merged.", color="green")
     imageio.write(Path(hdr_dir) / io.HDR_FILENAME, merged_img, sun_header, format=output_format)
+    cprint("Composites merged successfully.", color="green")
     context.emit_image(merged_img)
     cprint("HDR composition completed successfully.", style="bold", color="green")
 

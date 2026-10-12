@@ -69,9 +69,9 @@ def measure_black_and_white_points(filepaths: Sequence[Path], moon_interior_fact
     The disk is shrunk by ``moon_interior_factor`` to keep out the limb, where scattered light and
     any residual registration error sit.
     """
-    white_point = float(imageio.read(filepaths[0])[0].max())
+    white_point = float(imageio.read(filepaths[0], verbose=False)[0].max())
 
-    img, header = imageio.read(filepaths[-1])
+    img, header = imageio.read(filepaths[-1], verbose=False)
     center = np.array([header["MOON-X"], header["MOON-Y"]])
     radius = moon_interior_factor * cast(float, header["MOON-R"])
     interior = binary_disk(center, radius, coords.Region.from_shape(img.shape))

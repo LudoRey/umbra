@@ -48,7 +48,8 @@ def compose(
         moon-registered stacks.
     equalization_params : sequence of EqualizationParams or None
         For each stack after the first, the parameters that put it on the brightness of the previous one.
-        None fits them with :func:`umbra.hdr.equalization.fit`.
+        None fits them with :func:`umbra.hdr.equalization.fit_global` and
+        :func:`umbra.hdr.equalization.fit_angular_variation`.
 
     Returns
     -------
@@ -64,6 +65,8 @@ def compose(
     shape = fits.extract_shape(headers[0])
     geometry = io.read_moon_geometry(headers[-1], filepaths[-1])
     total_exposures = io.read_total_exposures(headers, filepaths)
+    # The moon-registered stacks are the ones without a moon mask.
+    alignment = "moon-registered" if moon_mask_margin is None else "sun-registered"
 
     center = np.array([geometry["MOON-X"], geometry["MOON-Y"]])
     img_theta = angle_map(center[0], center[1], shape=shape[:2])
@@ -76,8 +79,8 @@ def compose(
     shortest_moon_mask = None if moon_mask_margin is None else moon_mask(headers[-1], moon_mask_margin, shape)
     used_params: list[equalization.EqualizationParams] = []
     for index, filepath in enumerate(filepaths):
-        cprint(f"Compositing {filepath.name} ({index + 1}/{num_stacks}):", style="bold", color="cyan")
-        img_x, _ = imageio.read(filepath)
+        cprint(f"Composing {alignment} stack {filepath.name} ({index + 1}/{num_stacks}):", style="bold", color="cyan")
+        img_x, _ = imageio.read(filepath, verbose=False)
 
         current_mean = float(img_x.mean())
         if current_mean >= previous_mean:
@@ -100,22 +103,24 @@ def compose(
         weights = weighting.feathered_weights(valid_x, mask_feathering) * total_exposures[index]
         context.checkstate()
 
-        if index > 0:
+        if index == 0:
+            print("The longest exposure sets the brightness scale.")
+        else:
             if equalization_params is None:
                 assert img_y is not None and valid_y is not None
-                cprint("Fitting the brightness onto the previous stack...", end=" ", flush=True)
-                params = equalization.fit(img_x, img_y, img_theta, valid_x & valid_y, center)
-                print("Done.")
+                params = fit_brightness(img_x, img_y, img_theta, valid_x & valid_y, center)
             else:
                 params = equalization_params[index - 1]
+            print("Equalizing the brightness...", end=" ", flush=True)
             img_x = equalization.apply(img_x, params, img_theta)
+            print("Done.")
             used_params.append(params)
             context.checkstate()
 
         hdr_img += channels.broadcast_over_channels(weights, img_x) * img_x
         sum_weights += weights
         context.emit_image(weighting.running_composite(hdr_img, sum_weights))
-        cprint(f"Composited {filepath.name} ({index + 1}/{num_stacks}).", color="green")
+        cprint(f"{alignment.capitalize()} stack {filepath.name} composed successfully ({index + 1}/{num_stacks}).", color="green")
         img_y, valid_y = img_x, valid_x
 
     num_zero_weight = int(np.count_nonzero(sum_weights == 0))
@@ -132,6 +137,23 @@ def compose(
     np.clip(hdr_img, 0, 1, out=hdr_img)
 
     return hdr_img, fits.combine([fits.intersect(headers), geometry]), used_params
+
+
+def fit_brightness(img_x: np.ndarray, img_y: np.ndarray, img_theta: np.ndarray, mask: np.ndarray,
+                   center: np.ndarray) -> equalization.EqualizationParams:
+    """Fit ``img_x`` onto the brightness of ``img_y``, on the pixels of ``mask``, and print the fitted values."""
+    cprint("Fitting the brightness:", style="bold")
+    sample_x, sample_theta, sample_y = equalization.sample(img_x, img_y, img_theta, mask, center)
+    print("Fitting the scale and offset...", end=" ", flush=True)
+    scale, offset = equalization.fit_global(sample_x, sample_y)
+    print("Done.")
+    print("Fitted values:")
+    print(f"- Scale : {scale:.3f}")
+    print(f"- Offset: {offset:.5f}")
+    print("Fitting the angular variation...", end=" ", flush=True)
+    coeffs = equalization.fit_angular_variation(sample_x, sample_theta, sample_y, scale, offset)
+    print("Done.")
+    return equalization.EqualizationParams(scale, offset, coeffs)
 
 
 def moon_mask(header: astropy.io.fits.Header, moon_mask_margin: float, shape: tuple[int, ...]) -> np.ndarray:

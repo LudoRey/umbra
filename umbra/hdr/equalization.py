@@ -62,7 +62,7 @@ def fit_global(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     return float(scale), float(intercept / (1 - scale))
 
 def fit_angular_variation(x: np.ndarray, theta: np.ndarray, y: np.ndarray, scale: float, offset: float,
-                          degree: int) -> np.ndarray:
+                          degree: int = 4) -> np.ndarray:
     """
     Least-squares fit of ``y - o = v(theta)*s*(x - o)`` with ``s`` and ``o`` fixed, returning the coefficients of ``v``.
 
@@ -92,23 +92,20 @@ class EqualizationParams:
     offset: float  # o
     variation_coeffs: np.ndarray | None  # of v, see fit_angular_variation; None means v = 1
 
-def fit(img_x: np.ndarray, img_y: np.ndarray, img_theta: np.ndarray, mask: np.ndarray,
-        center: np.ndarray, degree: int = 4, num_samples: int = 1000) -> EqualizationParams:
+def sample(img_x: np.ndarray, img_y: np.ndarray, img_theta: np.ndarray, mask: np.ndarray,
+           center: np.ndarray, num_samples: int = 1000) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    Fit ``img_x`` onto the brightness of ``img_y`` as ``y - o = v(theta)*s*(x - o)``.
+    The pixels :func:`fit_global` and :func:`fit_angular_variation` fit ``img_x`` onto ``img_y`` with.
 
-    The global fit, scale ``s`` and offset ``o``, comes first, for the whole frame; the angular factor
-    ``v`` is fitted afterwards on what it leaves. The fit uses pixels drawn from ``mask``, which
-    holds those both stacks record faithfully.
+    They are drawn from ``mask``, which holds the pixels both stacks record faithfully, by
+    :func:`sample_polar`. Returns their brightness in ``img_x``, their angle and their brightness in
+    ``img_y``, the mean of the channels.
     """
     rows, cols = sample_polar(mask, center, num_samples)
     sample_x, sample_y = img_x[rows, cols], img_y[rows, cols]
     if sample_x.ndim == 2:
         sample_x, sample_y = sample_x.mean(axis=1), sample_y.mean(axis=1)
-
-    scale, offset = fit_global(sample_x, sample_y)
-    coeffs = fit_angular_variation(sample_x, img_theta[rows, cols], sample_y, scale, offset, degree)
-    return EqualizationParams(scale, offset, coeffs)
+    return sample_x, img_theta[rows, cols], sample_y
 
 def apply(img: np.ndarray, params: EqualizationParams, img_theta: np.ndarray) -> np.ndarray:
     """
