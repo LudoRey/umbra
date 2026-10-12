@@ -53,15 +53,15 @@ def sample_polar(mask: np.ndarray, center: np.ndarray, num_samples: int) -> tupl
 
 def fit_global(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     """
-    Least-squares fit of ``y - o = s*(x - o)``, returning the scale ``s`` and the pedestal ``o``.
+    Least-squares fit of ``y - o = s*(x - o)``, returning the scale ``s`` and the offset ``o``.
 
-    Both images sit on the same pedestal, and everything above it scales with the exposure. This is
-    the straight line ``y = s*x + c`` with ``c = o*(1 - s)``, so the line's intercept gives the pedestal.
+    Both images sit on the same offset, and everything above it scales with the exposure. This is
+    the straight line ``y = s*x + c`` with ``c = o*(1 - s)``, so the line's intercept gives the offset.
     """
     scale, intercept = np.polyfit(x, y, 1)
     return float(scale), float(intercept / (1 - scale))
 
-def fit_angular_variation(x: np.ndarray, theta: np.ndarray, y: np.ndarray, scale: float, pedestal: float,
+def fit_angular_variation(x: np.ndarray, theta: np.ndarray, y: np.ndarray, scale: float, offset: float,
                           degree: int) -> np.ndarray:
     """
     Least-squares fit of ``y - o = v(theta)*s*(x - o)`` with ``s`` and ``o`` fixed, returning the coefficients of ``v``.
@@ -69,11 +69,11 @@ def fit_angular_variation(x: np.ndarray, theta: np.ndarray, y: np.ndarray, scale
     ``v`` is ``1 + sum(a_n*cos(n*theta) + b_n*sin(n*theta))`` for n up to ``degree``: its mean is pinned to 1,
     so the scale of the whole frame stays ``s`` and ``v`` only holds what varies with the angle.
     """
-    scaled = scale * (x - pedestal)
+    scaled = scale * (x - offset)
     # With v = 1 + harmonics, the model reads (y - o) = scaled + harmonics * scaled
     # So we fit the harmonic coefficients to (y - o) - scaled, with scaled as the regressor.
     X = evaluate_trigonometric_basis(theta, degree) * scaled[:, None]
-    return np.linalg.lstsq(X, (y - pedestal) - scaled, rcond=None)[0]
+    return np.linalg.lstsq(X, (y - offset) - scaled, rcond=None)[0]
 
 def build_variation_map(img_theta: np.ndarray, coeffs: np.ndarray, lut_size: int = 10000) -> np.ndarray:
     """Evaluate the fitted ``v(theta)`` at every pixel of the frame."""
@@ -89,7 +89,7 @@ def build_variation_map(img_theta: np.ndarray, coeffs: np.ndarray, lut_size: int
 class EqualizationParams:
     """The parameters of ``y - o = v(theta)*s*(x - o)``, which puts one stack on the brightness of another."""
     scale: float  # s
-    pedestal: float  # o
+    offset: float  # o
     variation_coeffs: np.ndarray | None  # of v, see fit_angular_variation; None means v = 1
 
 def fit(img_x: np.ndarray, img_y: np.ndarray, img_theta: np.ndarray, mask: np.ndarray,
@@ -97,7 +97,7 @@ def fit(img_x: np.ndarray, img_y: np.ndarray, img_theta: np.ndarray, mask: np.nd
     """
     Fit ``img_x`` onto the brightness of ``img_y`` as ``y - o = v(theta)*s*(x - o)``.
 
-    The global fit, scale ``s`` and pedestal ``o``, comes first, for the whole frame; the angular factor
+    The global fit, scale ``s`` and offset ``o``, comes first, for the whole frame; the angular factor
     ``v`` is fitted afterwards on what it leaves. The fit uses pixels drawn from ``mask``, which
     holds those both stacks record faithfully.
     """
@@ -106,13 +106,13 @@ def fit(img_x: np.ndarray, img_y: np.ndarray, img_theta: np.ndarray, mask: np.nd
     if sample_x.ndim == 2:
         sample_x, sample_y = sample_x.mean(axis=1), sample_y.mean(axis=1)
 
-    scale, pedestal = fit_global(sample_x, sample_y)
-    coeffs = fit_angular_variation(sample_x, img_theta[rows, cols], sample_y, scale, pedestal, degree)
-    return EqualizationParams(scale, pedestal, coeffs)
+    scale, offset = fit_global(sample_x, sample_y)
+    coeffs = fit_angular_variation(sample_x, img_theta[rows, cols], sample_y, scale, offset, degree)
+    return EqualizationParams(scale, offset, coeffs)
 
 def apply(img: np.ndarray, params: EqualizationParams, img_theta: np.ndarray) -> np.ndarray:
     """
-    The image ``o + v(theta)*s*(img - o)``, for the scale, pedestal and angular variation in ``params``.
+    The image ``o + v(theta)*s*(img - o)``, for the scale, offset and angular variation in ``params``.
 
     ``img_theta`` is only read when ``params`` holds an angular variation.
     """
@@ -120,7 +120,7 @@ def apply(img: np.ndarray, params: EqualizationParams, img_theta: np.ndarray) ->
     if params.variation_coeffs is not None:
         img_variation = build_variation_map(img_theta, params.variation_coeffs)
         factor = channels.broadcast_over_channels(params.scale * img_variation, img)
-    equalized = img - params.pedestal
+    equalized = img - params.offset
     equalized *= factor
-    equalized += params.pedestal
+    equalized += params.offset
     return equalized

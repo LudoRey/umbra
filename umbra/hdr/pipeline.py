@@ -128,7 +128,7 @@ def compose(
     # Every stack was fitted onto the longest exposure; inverting the shortest stack's scale brings them onto its own.
     shortest = used_params[-1]
     hdr_img = equalization.apply(
-        hdr_img, equalization.EqualizationParams(1 / shortest.scale, shortest.pedestal, None), img_theta)
+        hdr_img, equalization.EqualizationParams(1 / shortest.scale, shortest.offset, None), img_theta)
     np.clip(hdr_img, 0, 1, out=hdr_img)
 
     return hdr_img, fits.combine([fits.intersect(headers), geometry]), used_params
