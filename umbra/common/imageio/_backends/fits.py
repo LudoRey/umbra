@@ -1,4 +1,5 @@
 import os
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -101,13 +102,17 @@ def write(
         # astropy byteswaps into the FITS big-endian order element by element when handed a
         # strided view, which costs far more than materializing the transpose up front.
         data = np.ascontiguousarray(np.moveaxis(data, 2, 0))
-    if encoding.compression is None:
-        hdu = astropy.io.fits.PrimaryHDU(data=data, header=header)
-    else:
-        # A tile is decompressed whole, so tall tiles make a reader working in row bands pay
-        # for rows it did not ask for. The height does not affect the compression ratio.
-        tile_shape = (1, TILE_ROWS, data.shape[-1]) if data.ndim == 3 else (TILE_ROWS, data.shape[-1])
-        hdu = astropy.io.fits.CompImageHDU(data=data, header=header,
-                                           compression_type=encoding.compression,
-                                           tile_shape=tile_shape)
-    hdu.writeto(filepath, overwrite=True)
+    with warnings.catch_warnings():
+        # A card holding a long string value, such as a filename, keeps the value whole and
+        # loses the end of its comment, which only describes the keyword.
+        warnings.filterwarnings("ignore", "Card is too long, comment will be truncated.", astropy.io.fits.verify.VerifyWarning)
+        if encoding.compression is None:
+            hdu = astropy.io.fits.PrimaryHDU(data=data, header=header)
+        else:
+            # A tile is decompressed whole, so tall tiles make a reader working in row bands pay
+            # for rows it did not ask for. The height does not affect the compression ratio.
+            tile_shape = (1, TILE_ROWS, data.shape[-1]) if data.ndim == 3 else (TILE_ROWS, data.shape[-1])
+            hdu = astropy.io.fits.CompImageHDU(data=data, header=header,
+                                               compression_type=encoding.compression,
+                                               tile_shape=tile_shape)
+        hdu.writeto(filepath, overwrite=True)
