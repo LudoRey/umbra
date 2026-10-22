@@ -154,10 +154,11 @@ def ransac_ellipse_fit(
     min_samples: int = 5,
     residual_threshold: float = 1,
     max_trials: int = 10000,
+    max_refits: int = 50,
     seed: int = 0,
 ) -> tuple[tuple[float, float, float, float, float], np.ndarray, np.ndarray]:
     '''
-    Fit an ellipse to ``coords`` with RANSAC.
+    Fit an ellipse to ``coords`` with RANSAC, then refit it on its inliers until they stop changing.
 
     Parameters
     ----------
@@ -168,7 +169,9 @@ def ransac_ellipse_fit(
     residual_threshold : float
         Largest distance to the ellipse of an inlier, in pixels.
     max_trials : int
-        Number of RANSAC trials.
+        Most RANSAC trials.
+    max_refits : int
+        Most refits after RANSAC.
     seed : int
         Seed of the sampling, so that a frame always gets the same fit.
 
@@ -195,9 +198,14 @@ def ransac_ellipse_fit(
         raise RuntimeError("RANSAC failed to fit an ellipse.")
     model = cast(RadialEllipseModel, model)
     inliers = cast(np.ndarray, inliers)
-    inliers_coords = coords[inliers]
-    outliers_coords = coords[~inliers]
-    return model.params, inliers_coords, outliers_coords
+    # RANSAC refits once, on the inliers of the sample that won, so its fit depends on that sample.
+    for _ in range(max_refits):
+        refit_inliers = model.residuals(coords) < residual_threshold
+        if np.array_equal(refit_inliers, inliers):
+            break
+        inliers = refit_inliers
+        model.estimate(coords[inliers])
+    return model.params, coords[inliers], coords[~inliers]
 
 def make_ransac_img(img: np.ndarray, inliers_coords: np.ndarray, outliers_coords: np.ndarray) -> np.ndarray:
     '''Takes a grayscale image (H,W) as input and returns a color image (H,W,3)
