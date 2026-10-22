@@ -154,17 +154,31 @@ def ransac_ellipse_fit(
     min_samples: int = 5,
     residual_threshold: float = 1,
     max_trials: int = 10000,
+    seed: int = 0,
 ) -> tuple[tuple[float, float, float, float, float], np.ndarray, np.ndarray]:
     '''
-    The returned parameters are (yc, xc, semi_major, semi_minor, theta), mirroring the
-    (row, column) order of `coords`, with semi_major >= semi_minor.
+    Fit an ellipse to ``coords`` with RANSAC.
 
-    Parameters:
-    -min_samples: number of random samples used to estimate the model parameters at each iteration.
-     5 is the minimum needed to define an ellipse.
-    -residual_threshold: inliers are such that their distance to the ellipse is below the threshold.
-     Might depend on pixel scale, but shouldnt really be lower than 1...
-    -max_trials: number of RANSAC trials
+    Parameters
+    ----------
+    coords : np.ndarray
+        (row, column) coordinates of the edge pixels.
+    min_samples : int
+        Samples drawn per trial; 5 is the minimum that defines an ellipse.
+    residual_threshold : float
+        Largest distance to the ellipse of an inlier, in pixels.
+    max_trials : int
+        Number of RANSAC trials.
+    seed : int
+        Seed of the sampling, so that a frame always gets the same fit.
+
+    Returns
+    -------
+    ellipse : tuple
+        (yc, xc, semi_major, semi_minor, theta), in the (row, column) order of ``coords``, with
+        semi_major >= semi_minor.
+    inliers_coords, outliers_coords : np.ndarray
+        The edge pixels within and beyond ``residual_threshold`` of the ellipse.
     '''
 
     with warnings.catch_warnings():
@@ -174,7 +188,8 @@ def ransac_ellipse_fit(
             RadialEllipseModel,
             min_samples=min_samples,
             residual_threshold=residual_threshold,
-            max_trials=max_trials
+            max_trials=max_trials,
+            rng=seed,
         )
     if model is None or inliers is None:
         raise RuntimeError("RANSAC failed to fit an ellipse.")
