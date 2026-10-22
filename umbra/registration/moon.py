@@ -7,7 +7,7 @@ import cv2
 import warnings
 import astropy.io.fits
 
-from umbra.common import context
+from umbra.common import channels, context
 from umbra.common.terminal import cprint
 
 
@@ -24,17 +24,15 @@ class Detection:
     radius: float           # semi-major axis of the fitted ellipse, in pixels
     flattening: float       # 1 - semi_minor/semi_major of the fitted ellipse
     inlier_fraction: float  # RANSAC inliers over detected edge pixels
+    clip_threshold: float   # brightness the image was clipped at before the edge detection
 
 
 def preprocess(
     img: np.ndarray,
     num_clipped_pixels: float,
-) -> np.ndarray:
+) -> tuple[np.ndarray, float]:
     cprint("Moon preprocessing:", style='bold')
-    # Convert to grayscale float32
-    img = img.astype(np.float32)
-    if len(img.shape) == 3:
-        img = img.mean(axis=2)
+    img = channels.grayscale(img)
 
     # Rescale and clip pixels to make moon border more defined
     print(f"Clipping {num_clipped_pixels:.0f} pixels...", end=" ", flush=True)
@@ -42,17 +40,20 @@ def preprocess(
     context.checkstate()
     context.emit_image(img)
     print(f"Threshold : {threshold:.4f}.")
-    return img
+    return img, threshold
 
 def detect_moon(
     img: np.ndarray,
+    num_clipped_pixels: float,
     num_edge_pixels: float,
     image_scale: float,
 ) -> Detection:
-    '''Fit an ellipse to the moon edge.'''
+    '''Fit an ellipse to the moon edge of ``img`` once its brightest pixels are clipped.'''
+    preprocessed_img, clip_threshold = preprocess(img, num_clipped_pixels)
+
     # Compute image gradient (edges)
     print(f"Computing edge map...", end=" ", flush=True)
-    edge_map = compute_canny_edge_map(img, num_edge_pixels)
+    edge_map = compute_canny_edge_map(preprocessed_img, num_edge_pixels)
     edge_coords = np.column_stack(np.nonzero(edge_map))
     context.checkstate()
     print(f"Found {len(edge_coords)} edge pixels.")
@@ -65,7 +66,7 @@ def detect_moon(
     print("RANSAC fitting...", end=" ", flush=True)
     (moon_y, moon_x, semi_major, semi_minor, _), inliers_coords, outliers_coords = ransac_ellipse_fit(edge_coords, min_samples)
     context.checkstate()
-    context.emit_image(make_ransac_img(img, inliers_coords, outliers_coords))
+    context.emit_image(make_ransac_img(preprocessed_img, inliers_coords, outliers_coords))
     inlier_fraction = len(inliers_coords) / len(edge_coords)
     moon_radius = float(semi_major)
     flattening = 1 - float(semi_minor) / moon_radius
@@ -76,7 +77,7 @@ def detect_moon(
     print(f"- Flattening: {flattening:.4f}")
     validate_radius(moon_radius, image_scale)
 
-    return Detection(np.array([moon_x, moon_y]), moon_radius, flattening, inlier_fraction)
+    return Detection(np.array([moon_x, moon_y]), moon_radius, flattening, inlier_fraction, clip_threshold)
 
 def degree_to_pixels(angle: float, image_scale: float) -> float:
     '''Convert an angle in degrees to a length in pixels, for an image scale in arcseconds/pixel.'''

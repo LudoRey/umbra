@@ -45,7 +45,7 @@ def main(
     cprint(f"Processing reference image: {ref_filename}", style='bold', color='cyan')
     ref_img, ref_header = imageio.read(fits_dir / ref_filename)
     if ref_filename not in anchor_filenames:
-        _, ref_moon_detection = pipeline.preprocess_and_detect_moon(ref_img, num_clipped_pixels, num_edge_pixels, image_scale)
+        ref_moon_detection = moon.detect_moon(ref_img, num_clipped_pixels, num_edge_pixels, image_scale)
         records.append(plots.FrameRecord.from_frame(ref_filename, ref_header, ref_moon_detection, 0.0, np.zeros(2), is_anchor=False, is_reference=True))
         ref_timestamp = fits.extract_timestamp(ref_header)
         anchor_timestamps = [fits.extract_timestamp(header) for header in anchor_headers]
@@ -97,7 +97,7 @@ def main(
         for i, filename in enumerate(remaining_filenames):
             cprint(f"Registering non-anchor image {filename} ({i+1}/{len(remaining_filenames)}):", style='bold', color='cyan')
             img, header = imageio.read(fits_dir / filename)
-            _, moon_detection = pipeline.preprocess_and_detect_moon(img, num_clipped_pixels, num_edge_pixels, image_scale)
+            moon_detection = moon.detect_moon(img, num_clipped_pixels, num_edge_pixels, image_scale)
             cprint(f"Interpolating:", style='bold')
             timestamp = fits.extract_timestamp(header)
             print(f"Time delta: {timestamp - ref_timestamp} sec")

@@ -92,17 +92,6 @@ def resolve_remaining_filenames(
     ]
 
 
-def preprocess_and_detect_moon(
-    img: np.ndarray,
-    num_clipped_pixels: float,
-    num_edge_pixels: float,
-    image_scale: float,
-) -> tuple[np.ndarray, registration.moon.Detection]:
-    """Preprocess an image and detect the moon, returning (preprocessed_img, moon_detection)."""
-    img = registration.moon.preprocess(img, num_clipped_pixels)
-    return img, registration.moon.detect_moon(img, num_edge_pixels, image_scale)
-
-
 def process_anchors(
     anchor_filenames: list[str],
     fits_dir: Path,
@@ -128,8 +117,8 @@ def process_anchors(
     for i, filename in enumerate(anchor_filenames):
         cprint(f"Processing anchor image {filename} ({i+1}/{len(anchor_filenames)}):", style='bold', color='cyan')
         img, header = imageio.read(fits_dir / filename)
-        img, moon_detection = preprocess_and_detect_moon(img, num_clipped_pixels, num_edge_pixels, image_scale)
-        preprocessed_img, mass_center = registration.sun.preprocess(img, moon_detection.center, moon_detection.radius, sigma_high_pass_tangential)
+        moon_detection = registration.moon.detect_moon(img, num_clipped_pixels, num_edge_pixels, image_scale)
+        preprocessed_img, mass_center = registration.sun.preprocess(img, moon_detection, sigma_high_pass_tangential)
         cprint(f"Anchor image {filename} processed successfully ({i+1}/{len(anchor_filenames)}).", color='green')
 
         if prev_preprocessed_img is not None and prev_mass_center is not None:

@@ -2,25 +2,24 @@ import numpy as np
 import cv2
 import skimage as sk
 
-from umbra.common import context, coords, display, disk, filters, transform
+from umbra.common import channels, context, coords, display, disk, filters, transform
 from umbra.common.terminal import cprint
-from umbra.registration import objective, optim
+from umbra.registration import moon, objective, optim
 
 
 def preprocess(
     img: np.ndarray,
-    moon_center: np.ndarray,
-    moon_radius: float,
+    moon_detection: moon.Detection,
     sigma_high_pass_tangential: float,
 ) -> tuple[np.ndarray, tuple[float, float]]:
     '''
-    Expects a moon-preprocessed image as input.
     Returns both the image and the center of mass (later used as rotation center)
     '''
     cprint("Sun preprocessing:", style='bold')
+    img = channels.grayscale(img)
     # Hide moon
     print("Hiding moon...", end=" ", flush=True)
-    img, mask = hide_moon(img, moon_center, moon_radius)
+    img, mask = hide_moon(img, moon_detection.center, moon_detection.radius, moon_detection.clip_threshold)
     context.checkstate()
     context.emit_image(img)
     print("Done.")
@@ -45,8 +44,17 @@ def get_clipping_value(img: np.ndarray, moon_center: np.ndarray, moon_radius: fl
     clipping_value = np.min(img[moon_mask_border]) # Possible bug : dead pixels
     return float(clipping_value)
 
-def hide_moon(img: np.ndarray, moon_center: np.ndarray, moon_radius: float) -> tuple[np.ndarray, np.ndarray]:
-    # Mask the moon and its surroundings 
+def hide_moon(img: np.ndarray, moon_center: np.ndarray, moon_radius: float, clip_threshold: float) -> tuple[np.ndarray, np.ndarray]:
+    '''
+    Clip ``img`` and fill the 1.05R moon disk with the clip value, rescaled so that ``clip_threshold`` is 1.
+
+    ``clip_threshold`` clips an isophote of the corona, a region fixed to the sun: with the moon
+    disk inside it, the moon's motion between anchors cannot bias the alignment. Where the ring
+    around the disk dips below it, the clip value drops to the ring's minimum, or the moon's edge
+    would show outside the clipped region.
+    '''
+    img = np.clip(img, 0, clip_threshold) / clip_threshold
+    # Mask the moon and its surroundings
     moon_mask = disk.binary_disk(
         moon_center,
         moon_radius*1.05,
