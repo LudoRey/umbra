@@ -16,12 +16,11 @@ from umbra.common.terminal import cprint
 def compute_moon_detection_params(
     image_scale: float,
     clipped_factor: float,
-    edge_factor: float,
 ) -> tuple[float, float]:
     """Compute pixel-space moon detection parameters from physical quantities."""
     max_moon_radius = registration.moon.degree_to_pixels(registration.moon.MAX_RADIUS_DEGREE, image_scale)
     num_clipped_pixels = np.pi * (clipped_factor**2 - 1) * max_moon_radius**2
-    num_edge_pixels = edge_factor * 2 * np.pi * max_moon_radius
+    num_edge_pixels = 2 * np.pi * max_moon_radius
     return num_clipped_pixels, num_edge_pixels
 
 

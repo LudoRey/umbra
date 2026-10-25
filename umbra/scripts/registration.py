@@ -18,14 +18,13 @@ def main(
     # Moon detection
     image_scale: float,
     clipped_factor: float,
-    edge_factor: float,
     # Sun registration
     sigma_high_pass_tangential: float,
     max_iter: int,
     # Output
     output_format: imageio.Format = "uint16-compressed",
 ) -> None:
-    num_clipped_pixels, num_edge_pixels = pipeline.compute_moon_detection_params(image_scale, clipped_factor, edge_factor)
+    num_clipped_pixels, num_edge_pixels = pipeline.compute_moon_detection_params(image_scale, clipped_factor)
     fits_dir, moon_registered_dir, sun_registered_dir = map(Path, (fits_dir, moon_registered_dir, sun_registered_dir))
 
     ref_filename = pipeline.resolve_ref_filename(ref_filename, fits_dir, group_keywords)
