@@ -24,13 +24,12 @@ class Detection:
     radius: float           # semi-major axis of the fitted ellipse, in pixels
     flattening: float       # 1 - semi_minor/semi_major of the fitted ellipse
     inlier_fraction: float  # RANSAC inliers over detected edge pixels
-    clip_threshold: float   # brightness the image was clipped at before the edge detection
 
 
 def preprocess(
     img: np.ndarray,
     num_clipped_pixels: float,
-) -> tuple[np.ndarray, float]:
+) -> np.ndarray:
     cprint("Moon preprocessing:", style='bold')
     img = channels.grayscale(img)
 
@@ -40,7 +39,7 @@ def preprocess(
     context.checkstate()
     context.emit_image(img)
     print(f"Threshold : {threshold:.4f}.")
-    return img, threshold
+    return img
 
 def detect_moon(
     img: np.ndarray,
@@ -49,7 +48,7 @@ def detect_moon(
     image_scale: float,
 ) -> Detection:
     '''Fit an ellipse to the moon edge of ``img`` once its brightest pixels are clipped.'''
-    preprocessed_img, clip_threshold = preprocess(img, num_clipped_pixels)
+    preprocessed_img = preprocess(img, num_clipped_pixels)
 
     # Compute image gradient (edges)
     print(f"Computing edge map...", end=" ", flush=True)
@@ -77,7 +76,7 @@ def detect_moon(
     print(f"- Flattening: {flattening:.4f}")
     validate_radius(moon_radius, image_scale)
 
-    return Detection(np.array([moon_x, moon_y]), moon_radius, flattening, inlier_fraction, clip_threshold)
+    return Detection(np.array([moon_x, moon_y]), moon_radius, flattening, inlier_fraction)
 
 def degree_to_pixels(angle: float, image_scale: float) -> float:
     '''Convert an angle in degrees to a length in pixels, for an image scale in arcseconds/pixel.'''

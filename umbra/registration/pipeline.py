@@ -9,7 +9,7 @@ import scipy.interpolate
 import skimage as sk
 
 from umbra import registration
-from umbra.common import fits, imageio, transform
+from umbra.common import channels, fits, imageio, transform
 from umbra.common.terminal import cprint
 
 
@@ -102,7 +102,8 @@ def process_anchors(
 ) -> tuple[list[astropy.io.fits.Header], list[registration.moon.Detection], list[sk.transform.EuclideanTransform], list[sk.transform.EuclideanTransform]]:
     """Load anchors, detect moon, and sun-align images.
 
-    Processes anchors one at a time to avoid storing all preprocessed images simultaneously.
+    Each pair of consecutive anchors is preprocessed together, so an anchor between two others is preprocessed once
+    for each pair. Only the two anchors of a pair are held at a time.
     Returns (anchor_headers, moon_detections, sun_tforms_from_first_anchor, moon_tforms_from_first_anchor).
     Both transform families have length N and are expressed in the first anchor frame; index i maps anchor[0] -> anchor[i].
     """
@@ -110,30 +111,23 @@ def process_anchors(
     moon_detections: list[registration.moon.Detection] = []
     sun_tforms_pairwise: list[sk.transform.EuclideanTransform] = []
 
-    prev_preprocessed_img: np.ndarray | None = None
-    prev_mass_center: tuple[float, float] | None = None
-
+    prev: tuple[np.ndarray, registration.moon.Detection] | None = None # the previous anchor's image and moon
     for i, filename in enumerate(anchor_filenames):
-        cprint(f"Processing anchor image {filename} ({i+1}/{len(anchor_filenames)}):", style='bold', color='cyan')
+        cprint(f"Detecting moon in anchor image {filename} ({i+1}/{len(anchor_filenames)}):", style='bold', color='cyan')
         img, header = imageio.read(fits_dir / filename)
+        img = channels.grayscale(img)
         moon_detection = registration.moon.detect_moon(img, num_clipped_pixels, num_edge_pixels, image_scale)
-        preprocessed_img, mass_center = registration.sun.preprocess(img, moon_detection, sigma_high_pass_tangential)
-        cprint(f"Anchor image {filename} processed successfully ({i+1}/{len(anchor_filenames)}).", color='green')
+        cprint(f"Moon detected in anchor image {filename} ({i+1}/{len(anchor_filenames)}).", color='green')
 
-        if prev_preprocessed_img is not None and prev_mass_center is not None:
+        if prev is not None:
             cprint(f"Computing anchor transform {i} -> {i+1}:", style='bold', color='cyan')
-            tform = registration.sun.compute_transform(
-                prev_preprocessed_img, preprocessed_img,
-                prev_mass_center, max_iter,
-            )
+            tform = registration.sun.compute_transform(*prev, img, moon_detection, sigma_high_pass_tangential, max_iter)
             sun_tforms_pairwise.append(tform)
             cprint(f"Anchor transform {i} -> {i+1} computed successfully.", color='green')
 
         anchor_headers.append(header)
         moon_detections.append(moon_detection)
-
-        prev_preprocessed_img = preprocessed_img
-        prev_mass_center = mass_center
+        prev = (img, moon_detection)
 
     # Compute transforms to each anchor from the first anchor (anchor[0] is identity)
     identity = sk.transform.EuclideanTransform()

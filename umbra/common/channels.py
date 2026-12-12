@@ -8,6 +8,5 @@ def broadcast_over_channels(pixel_map: np.ndarray, img: np.ndarray) -> np.ndarra
 
 
 def grayscale(img: np.ndarray) -> np.ndarray:
-    """The mean of the channels, as float32."""
-    img = img.astype(np.float32)
+    """The mean of the channels, or ``img`` itself, not a copy, when it has none."""
     return img.mean(axis=2) if img.ndim == 3 else img
