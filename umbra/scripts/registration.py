@@ -15,8 +15,6 @@ def main(
     group_keywords: Sequence[str],
     moon_registered_dir: str | Path,
     sun_registered_dir: str | Path,
-    # Moon detection
-    image_scale: float,
     # Sun registration
     sigma_high_pass_tangential: float,
     max_iter: int,
@@ -30,11 +28,10 @@ def main(
     remaining_filenames = pipeline.resolve_remaining_filenames(fits_dir, ref_filename, anchor_filenames)
 
     records: list[plots.FrameRecord] = []  # per-frame results, emitted as diagnostic plots
-    radius_bounds = moon.radius_bounds(image_scale)
 
     ### Process anchor images: compute moon/sun transforms (in first anchor frame) and other values
     anchor_headers, moon_detections, sun_tforms_from_first_anchor, moon_tforms_from_first_anchor = pipeline.process_anchors(
-        anchor_filenames, fits_dir, image_scale,
+        anchor_filenames, fits_dir,
         sigma_high_pass_tangential, max_iter,
     )
 
@@ -42,7 +39,7 @@ def main(
     cprint(f"Processing reference image: {ref_filename}", style='bold', color='cyan')
     ref_img, ref_header = imageio.read(fits_dir / ref_filename)
     if ref_filename not in anchor_filenames:
-        ref_moon_detection = moon.detect_moon(ref_img, image_scale)
+        ref_moon_detection = moon.detect_moon(ref_img)
         records.append(plots.FrameRecord.from_frame(ref_filename, ref_header, ref_moon_detection, 0.0, np.zeros(2), is_anchor=False, is_reference=True))
         ref_timestamp = fits.extract_timestamp(ref_header)
         anchor_timestamps = [fits.extract_timestamp(header) for header in anchor_headers]
@@ -84,7 +81,7 @@ def main(
         records.append(plots.FrameRecord.from_frame(filename, header, moon_detection, rotation, sun_moon_translation, is_anchor=True, is_reference=(filename == ref_filename)))
         cprint(f"Anchor image {filename} registered successfully ({i+1}/{len(anchor_filenames)}).", color='green')
 
-    plots.emit(records, radius_bounds)
+    plots.emit(records)
 
     ### Register remaining images through moon detection + timestamp-based interpolation of anchor values
     if len(remaining_filenames) > 0:
@@ -95,7 +92,7 @@ def main(
             cprint(f"Registering non-anchor image {filename} ({i+1}/{len(remaining_filenames)}):", style='bold', color='cyan')
             img, header = imageio.read(fits_dir / filename)
             try:
-                moon_detection = moon.detect_moon(img, image_scale)
+                moon_detection = moon.detect_moon(img)
             except moon.DetectionError as error:
                 cprint(f"Skipping image {filename}: {error}", color="yellow")
                 continue
@@ -114,7 +111,7 @@ def main(
             imageio.write(moon_registered_dir / filename, moon_registered_img, moon_header, format=output_format)
             imageio.write(sun_registered_dir / filename, sun_registered_img, sun_header, format=output_format)
             records.append(plots.FrameRecord.from_frame(filename, header, moon_detection, rotation, sun_moon_translation, is_anchor=False, is_reference=False))
-            plots.emit(records, radius_bounds)
+            plots.emit(records)
             cprint(f"Image {filename} registered successfully ({i+1}/{len(remaining_filenames)}).", color='green')
     cprint(f"Registration completed successfully.", style='bold', color='green')
 

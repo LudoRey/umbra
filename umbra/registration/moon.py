@@ -12,12 +12,6 @@ from umbra.common import channels, context
 from umbra.common.terminal import cprint
 
 
-# Apparent lunar radius in degrees. The upper bound is reached at perigee; the lower bound is the
-# smallest apparent solar radius, below which the eclipse could not be total.
-MIN_RADIUS_DEGREE = 0.262
-MAX_RADIUS_DEGREE = 0.279
-
-
 class DetectionError(Exception):
     """The frame has no moon :func:`detect_moon` can fit."""
 
@@ -92,10 +86,7 @@ def find_ring(
             return float(level), float(radius * downscale_factor)
     raise DetectionError("No ring enclosing the moon was found.")
 
-def detect_moon(
-    img: np.ndarray,
-    image_scale: float,
-) -> Detection:
+def detect_moon(img: np.ndarray) -> Detection:
     '''Fit an ellipse to the moon edge of ``img`` once clipped where the corona first closes around it.'''
     cprint("Moon preprocessing:", style='bold')
     img = channels.grayscale(img)
@@ -130,32 +121,8 @@ def detect_moon(
     print(f"- Center: ({moon_x:.2f}, {moon_y:.2f})")
     print(f"- Radius: {moon_radius:.2f}")
     print(f"- Flattening: {flattening:.4f}")
-    validate_radius(moon_radius, image_scale)
 
     return Detection(np.array([moon_x, moon_y]), moon_radius, flattening, inlier_fraction)
-
-def degree_to_pixels(angle: float, image_scale: float) -> float:
-    '''Convert an angle in degrees to a length in pixels, for an image scale in arcseconds/pixel.'''
-    return angle * 3600 / image_scale
-
-def radius_bounds(image_scale: float) -> tuple[float, float]:
-    '''Plausible detected-radius range in pixels (the acceptance range of :func:`validate_radius`).
-
-    The Earth-moon distance is unknown, so any radius between MIN_RADIUS_DEGREE and
-    MAX_RADIUS_DEGREE is accepted.
-    '''
-    lower = degree_to_pixels(MIN_RADIUS_DEGREE, image_scale)
-    upper = degree_to_pixels(MAX_RADIUS_DEGREE, image_scale)
-    return lower, upper
-
-def validate_radius(moon_radius: float, image_scale: float) -> None:
-    '''Warn if the detected radius is implausible.'''
-    lower, upper = radius_bounds(image_scale)
-    if not lower <= moon_radius <= upper:
-        warnings.warn(
-            f"Detected moon radius ({moon_radius:.2f} px) is outside the expected range "
-            f"({lower:.2f} - {upper:.2f} px): check the image scale and the moon detection parameters."
-        )
 
 def clip_brightest_pixels(img: np.ndarray, num_clipped_pixels: float) -> tuple[np.ndarray, float]:
     # Compute threshold

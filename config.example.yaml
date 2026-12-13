@@ -11,7 +11,6 @@ _shared:
   - &sun_stacks_dir 'path/to/sun_stacks'
   - &hdr_dir 'path/to/hdr'
   - &group_keywords ["EXPTIME"]
-  - &image_scale 1.00
 
 conversion:
   raw_dir: *raw_dir
@@ -31,7 +30,6 @@ registration:
   moon_registered_dir: *moon_registered_dir
   sun_registered_dir: *sun_registered_dir
   group_keywords: *group_keywords
-  image_scale: *image_scale
   sigma_high_pass_tangential: 4.0
   max_iter: 10
   output_format: 'uint16-compressed' # 'float32', 'uint16', or 'uint16-compressed'

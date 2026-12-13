@@ -82,7 +82,6 @@ def resolve_remaining_filenames(
 def process_anchors(
     anchor_filenames: list[str],
     fits_dir: Path,
-    image_scale: float,
     sigma_high_pass_tangential: float,
     max_iter: int,
 ) -> tuple[list[astropy.io.fits.Header], list[registration.moon.Detection], list[sk.transform.EuclideanTransform], list[sk.transform.EuclideanTransform]]:
@@ -102,7 +101,7 @@ def process_anchors(
         cprint(f"Detecting moon in anchor image {filename} ({i+1}/{len(anchor_filenames)}):", style='bold', color='cyan')
         img, header = imageio.read(fits_dir / filename)
         img = channels.grayscale(img)
-        moon_detection = registration.moon.detect_moon(img, image_scale)
+        moon_detection = registration.moon.detect_moon(img)
         cprint(f"Moon detected in anchor image {filename} ({i+1}/{len(anchor_filenames)}).", color='green')
 
         if prev is not None:

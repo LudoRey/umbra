@@ -27,7 +27,6 @@ The main scripts are located in `umbra/scripts`. All parameters are defined in t
 
 Some parameters are shared among different scripts, and are defined at the top of `config.yaml`:
 - `raw_dir`, `fits_dir`, `moon_registered_dir`, `sun_registered_dir`, `moon_stacks_dir`, `sun_stacks_dir`, `hdr_dir` : Input/output directories for the scripts.
-- `image_scale` : Resolution in arcseconds/pixel.
 - `group_keywords` : List of FITS keywords corresponding to settings that vary across the exposures (typically, "EXPTIME" and optionally "ISOSPEED" or "GAIN" if the gain was changed). These keywords will automatically determine groups of images to be stacked together.
 
 

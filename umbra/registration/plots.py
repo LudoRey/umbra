@@ -79,19 +79,13 @@ def _x_of(records: Sequence[FrameRecord], all_records: Sequence[FrameRecord]) ->
     return np.array([order[id(r)] for r in records]), "frame index"
 
 
-def moon_detection_figure(records: Sequence[FrameRecord], radius_bounds: tuple[float, float]) -> Figure:
-    """Detected moon radius and centre (x, y) against time, one marker per frame.
-
-    ``radius_bounds`` is the plausible-radius acceptance range, drawn as bounds.
-    """
+def moon_detection_figure(records: Sequence[FrameRecord]) -> Figure:
+    """Detected moon radius and centre (x, y) against time, one marker per frame."""
     records = _sorted(records)
     x, xlabel = _x_of(records, records)
 
     fig = Figure(figsize=(7, 7), layout="constrained")
     ax_radius, ax_x, ax_y = fig.subplots(3, 1, sharex=True)
-    lower, upper = radius_bounds
-    ax_radius.axhline(lower, color="red", linestyle="--", linewidth=1, zorder=0)
-    ax_radius.axhline(upper, color="red", linestyle="--", linewidth=1, zorder=0)
     _scatter_by_kind(ax_radius, records, x, [r.moon_detection.radius for r in records])
     _scatter_by_kind(ax_x, records, x, [r.moon_detection.center[0] for r in records])
     _scatter_by_kind(ax_y, records, x, [r.moon_detection.center[1] for r in records])
@@ -103,8 +97,7 @@ def moon_detection_figure(records: Sequence[FrameRecord], radius_bounds: tuple[f
     ax_x.ticklabel_format(axis="y", useOffset=False)
     ax_y.ticklabel_format(axis="y", useOffset=False)
     ax_y.set_xlabel(xlabel)
-    bound_handle = Line2D([], [], color="red", linestyle="--", linewidth=1, label="plausible range")
-    ax_radius.legend(handles=_kind_handles(records, {}) + [bound_handle], loc="upper right", fontsize="small")
+    ax_radius.legend(handles=_kind_handles(records, {}), loc="upper right", fontsize="small")
     fig.suptitle("Moon detection (1)")
     return fig
 
@@ -208,8 +201,8 @@ def _interpolant_line(xs: np.ndarray, ys: np.ndarray, x_min: float, x_max: float
     return np.array(line_x), np.array(line_y)
 
 
-def emit(records: Sequence[FrameRecord], radius_bounds: tuple[float, float]) -> None:
+def emit(records: Sequence[FrameRecord]) -> None:
     """Emit the registration diagnostic figures to the runner, one per label."""
-    context.emit_plot(moon_detection_figure(records, radius_bounds), "Moon detection (1)")
+    context.emit_plot(moon_detection_figure(records), "Moon detection (1)")
     context.emit_plot(detection_quality_figure(records), "Moon detection (2)")
     context.emit_plot(anchor_values_figure(records), "Anchor values")
