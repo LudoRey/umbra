@@ -23,7 +23,7 @@ def main(
     # Output
     output_format: imageio.Format = "uint16-compressed",
 ) -> None:
-    num_clipped_pixels, num_edge_pixels = pipeline.compute_moon_detection_params(image_scale)
+    num_clipped_pixels = pipeline.compute_moon_detection_params(image_scale)
     fits_dir, moon_registered_dir, sun_registered_dir = map(Path, (fits_dir, moon_registered_dir, sun_registered_dir))
 
     ref_filename = pipeline.resolve_ref_filename(ref_filename, fits_dir, group_keywords)
@@ -35,7 +35,7 @@ def main(
 
     ### Process anchor images: compute moon/sun transforms (in first anchor frame) and other values
     anchor_headers, moon_detections, sun_tforms_from_first_anchor, moon_tforms_from_first_anchor = pipeline.process_anchors(
-        anchor_filenames, fits_dir, num_edge_pixels, image_scale,
+        anchor_filenames, fits_dir, image_scale,
         sigma_high_pass_tangential, max_iter,
     )
 
@@ -43,7 +43,7 @@ def main(
     cprint(f"Processing reference image: {ref_filename}", style='bold', color='cyan')
     ref_img, ref_header = imageio.read(fits_dir / ref_filename)
     if ref_filename not in anchor_filenames:
-        ref_moon_detection = moon.detect_moon(ref_img, num_edge_pixels, image_scale)
+        ref_moon_detection = moon.detect_moon(ref_img, image_scale)
         records.append(plots.FrameRecord.from_frame(ref_filename, ref_header, ref_moon_detection, 0.0, np.zeros(2), is_anchor=False, is_reference=True))
         ref_timestamp = fits.extract_timestamp(ref_header)
         anchor_timestamps = [fits.extract_timestamp(header) for header in anchor_headers]
@@ -96,7 +96,7 @@ def main(
             cprint(f"Registering non-anchor image {filename} ({i+1}/{len(remaining_filenames)}):", style='bold', color='cyan')
             img, header = imageio.read(fits_dir / filename)
             try:
-                moon_detection = moon.detect_moon(img, num_edge_pixels, image_scale)
+                moon_detection = moon.detect_moon(img, image_scale)
             except moon.DetectionError as error:
                 cprint(f"Skipping image {filename}: {error}", color="yellow")
                 continue

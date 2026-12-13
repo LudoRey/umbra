@@ -13,12 +13,10 @@ from umbra.common import channels, fits, imageio, transform
 from umbra.common.terminal import cprint
 
 
-def compute_moon_detection_params(image_scale: float) -> tuple[float, float]:
+def compute_moon_detection_params(image_scale: float) -> float:
     """Compute pixel-space moon detection parameters from physical quantities."""
     max_moon_radius = registration.moon.degree_to_pixels(registration.moon.MAX_RADIUS_DEGREE, image_scale)
-    num_clipped_pixels = np.pi * (1.3**2 - 1) * max_moon_radius**2
-    num_edge_pixels = 2 * np.pi * max_moon_radius
-    return num_clipped_pixels, num_edge_pixels
+    return np.pi * (1.3**2 - 1) * max_moon_radius**2
 
 
 def resolve_ref_filename(
@@ -91,7 +89,6 @@ def resolve_remaining_filenames(
 def process_anchors(
     anchor_filenames: list[str],
     fits_dir: Path,
-    num_edge_pixels: float,
     image_scale: float,
     sigma_high_pass_tangential: float,
     max_iter: int,
@@ -112,7 +109,7 @@ def process_anchors(
         cprint(f"Detecting moon in anchor image {filename} ({i+1}/{len(anchor_filenames)}):", style='bold', color='cyan')
         img, header = imageio.read(fits_dir / filename)
         img = channels.grayscale(img)
-        moon_detection = registration.moon.detect_moon(img, num_edge_pixels, image_scale)
+        moon_detection = registration.moon.detect_moon(img, image_scale)
         cprint(f"Moon detected in anchor image {filename} ({i+1}/{len(anchor_filenames)}).", color='green')
 
         if prev is not None:

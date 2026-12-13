@@ -38,9 +38,9 @@ def find_ring(
     min_radius: float = 15,
     min_roundness: float = 0.85,
     min_aspect: float = 0.85,
-) -> float:
+) -> tuple[float, float]:
     '''
-    Find the brightest level at which the corona closes a ring around the moon.
+    Find the brightest level at which the corona closes a ring around the moon, and the radius of the hole inside it.
 
     Clipping there flattens prominences and the inner corona to white, and makes the limb a full
     dark-to-white step all the way round, so the strongest edges are the moon's.
@@ -64,6 +64,8 @@ def find_ring(
     -------
     level : float
         Brightness at which the ring closes.
+    radius : float
+        Radius of the disk with the area of the hole, in pixels of ``img``.
 
     Raises
     ------
@@ -87,27 +89,26 @@ def find_ring(
         roundness = areas[largest] / (np.pi / 4 * box_height * box_width)
         aspect = min(box_height, box_width) / max(box_height, box_width)
         if radius >= min_radius and roundness >= min_roundness and aspect >= min_aspect:
-            return float(level)
+            return float(level), float(radius * downscale_factor)
     raise DetectionError("No ring enclosing the moon was found.")
 
 def detect_moon(
     img: np.ndarray,
-    num_edge_pixels: float,
     image_scale: float,
 ) -> Detection:
     '''Fit an ellipse to the moon edge of ``img`` once clipped where the corona first closes around it.'''
     cprint("Moon preprocessing:", style='bold')
     img = channels.grayscale(img)
     print("Finding ring enclosing the moon...", end=" ", flush=True)
-    ring_level = find_ring(img)
+    ring_level, ring_radius = find_ring(img)
     print(f"Clipped {np.count_nonzero(img >= ring_level)} pixels (threshold: {ring_level:.4g}).")
     preprocessed_img = np.clip(img, 0, ring_level) / ring_level
     context.checkstate()
     context.emit_image(preprocessed_img)
 
-    # Compute image gradient (edges)
+    # Compute image gradient (edges), keeping about the circumference of the moon
     print(f"Computing edge map...", end=" ", flush=True)
-    edge_map = compute_canny_edge_map(preprocessed_img, num_edge_pixels)
+    edge_map = compute_canny_edge_map(preprocessed_img, 2 * np.pi * ring_radius)
     edge_coords = np.column_stack(np.nonzero(edge_map))
     context.checkstate()
     print(f"Found {len(edge_coords)} edge pixels.")
