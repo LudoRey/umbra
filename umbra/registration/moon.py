@@ -145,6 +145,14 @@ class RadialEllipseModel(sk.measure.EllipseModel):
     inlier set.
     '''
 
+    def estimate(self, data: np.ndarray) -> bool:
+        # On some degenerate samples skimage's fit ends with complex parameters and raises a
+        # TypeError instead of returning False, which would abort RANSAC rather than skip the sample.
+        try:
+            return super().estimate(data)
+        except TypeError:
+            return False
+
     def residuals(self, data: np.ndarray) -> np.ndarray:
         xc, yc, semi_major, semi_minor, theta = self.params
         x, y = data[:, 0] - xc, data[:, 1] - yc
