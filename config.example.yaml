@@ -32,7 +32,6 @@ registration:
   sun_registered_dir: *sun_registered_dir
   group_keywords: *group_keywords
   image_scale: *image_scale
-  clipped_factor: 1.3
   sigma_high_pass_tangential: 4.0
   max_iter: 10
   output_format: 'uint16-compressed' # 'float32', 'uint16', or 'uint16-compressed'

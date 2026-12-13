@@ -6,6 +6,7 @@ import skimage as sk
 import cv2
 import warnings
 import astropy.io.fits
+from scipy import ndimage
 
 from umbra.common import channels, context
 from umbra.common.terminal import cprint
@@ -30,29 +31,79 @@ class Detection:
     inlier_fraction: float  # RANSAC inliers over detected edge pixels
 
 
-def preprocess(
+def find_ring(
     img: np.ndarray,
-    num_clipped_pixels: float,
-) -> np.ndarray:
-    cprint("Moon preprocessing:", style='bold')
-    img = channels.grayscale(img)
+    downscale_factor: int = 4,
+    num_levels: int = 60,
+    min_radius: float = 15,
+    min_roundness: float = 0.85,
+    min_aspect: float = 0.85,
+) -> float:
+    '''
+    Find the brightest level at which the corona closes a ring around the moon.
 
-    # Rescale and clip pixels to make moon border more defined
-    print(f"Clipping {num_clipped_pixels:.0f} pixels...", end=" ", flush=True)
-    img, threshold = clip_brightest_pixels(img, num_clipped_pixels)
-    context.checkstate()
-    context.emit_image(img)
-    print(f"Threshold : {threshold:.4f}.")
-    return img
+    Clipping there flattens prominences and the inner corona to white, and makes the limb a full
+    dark-to-white step all the way round, so the strongest edges are the moon's.
+
+    Parameters
+    ----------
+    img : np.ndarray
+        Grayscale frame.
+    downscale_factor : int
+        Side of the blocks ``img`` is averaged over, for speed and against noise.
+    num_levels : int
+        Number of levels tried, spaced geometrically from the max down to roughly the sky.
+    min_radius : float
+        Smallest radius of the hole, in downscaled pixels, to rule out prominence loops.
+    min_roundness : float
+        Smallest ratio of the hole's area to the ellipse inscribed in its bounding box.
+    min_aspect : float
+        Smallest ratio of the short side of the hole's bounding box to its long side.
+
+    Returns
+    -------
+    level : float
+        Brightness at which the ring closes.
+
+    Raises
+    ------
+    DetectionError
+        If no level closes a ring, as on a contact frame.
+    '''
+    height, width = (img.shape[0] // downscale_factor) * downscale_factor, (img.shape[1] // downscale_factor) * downscale_factor
+    blocks = img[:height, :width].reshape(height // downscale_factor, downscale_factor, width // downscale_factor, downscale_factor)
+    small = blocks.mean(axis=(1, 3))
+    for level in np.geomspace(small.max(), np.median(small[small > 0]), num_levels):
+        bright = small >= level
+        holes = ndimage.binary_fill_holes(bright) & ~bright
+        labels, num_holes = cast(tuple[np.ndarray, int], ndimage.label(holes))
+        if num_holes == 0:
+            continue
+        areas = np.bincount(labels.ravel())[1:]
+        largest = int(np.argmax(areas))
+        rows, cols = ndimage.find_objects(labels, max_label=largest + 1)[largest]
+        box_height, box_width = rows.stop - rows.start, cols.stop - cols.start
+        radius = np.sqrt(areas[largest] / np.pi)
+        roundness = areas[largest] / (np.pi / 4 * box_height * box_width)
+        aspect = min(box_height, box_width) / max(box_height, box_width)
+        if radius >= min_radius and roundness >= min_roundness and aspect >= min_aspect:
+            return float(level)
+    raise DetectionError("No ring enclosing the moon was found.")
 
 def detect_moon(
     img: np.ndarray,
-    num_clipped_pixels: float,
     num_edge_pixels: float,
     image_scale: float,
 ) -> Detection:
-    '''Fit an ellipse to the moon edge of ``img`` once its brightest pixels are clipped.'''
-    preprocessed_img = preprocess(img, num_clipped_pixels)
+    '''Fit an ellipse to the moon edge of ``img`` once clipped where the corona first closes around it.'''
+    cprint("Moon preprocessing:", style='bold')
+    img = channels.grayscale(img)
+    print("Finding ring enclosing the moon...", end=" ", flush=True)
+    ring_level = find_ring(img)
+    print(f"Clipped {np.count_nonzero(img >= ring_level)} pixels (threshold: {ring_level:.4g}).")
+    preprocessed_img = np.clip(img, 0, ring_level) / ring_level
+    context.checkstate()
+    context.emit_image(preprocessed_img)
 
     # Compute image gradient (edges)
     print(f"Computing edge map...", end=" ", flush=True)
