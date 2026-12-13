@@ -17,6 +17,10 @@ MIN_RADIUS_DEGREE = 0.262
 MAX_RADIUS_DEGREE = 0.279
 
 
+class DetectionError(Exception):
+    """The frame has no moon :func:`detect_moon` can fit."""
+
+
 @dataclass
 class Detection:
     """Moon geometry recovered from one frame by :func:`detect_moon`."""
@@ -60,7 +64,7 @@ def detect_moon(
     # RANSAC fitting
     min_samples = 5
     if len(edge_coords) <= min_samples:
-        raise RuntimeError("Not enough edge pixels to fit an ellipse.")
+        raise DetectionError("Not enough edge pixels to fit an ellipse.")
     cprint("Detecting moon:", style='bold')
     print("RANSAC fitting...", end=" ", flush=True)
     (moon_y, moon_x, semi_major, semi_minor, _), inliers_coords, outliers_coords = ransac_ellipse_fit(edge_coords, min_samples)
@@ -195,7 +199,7 @@ def ransac_ellipse_fit(
             rng=seed,
         )
     if model is None or inliers is None:
-        raise RuntimeError("RANSAC failed to fit an ellipse.")
+        raise DetectionError("RANSAC failed to fit an ellipse.")
     model = cast(RadialEllipseModel, model)
     inliers = cast(np.ndarray, inliers)
     # RANSAC refits once, on the inliers of the sample that won, so its fit depends on that sample.

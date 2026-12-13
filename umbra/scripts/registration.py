@@ -96,7 +96,11 @@ def main(
         for i, filename in enumerate(remaining_filenames):
             cprint(f"Registering non-anchor image {filename} ({i+1}/{len(remaining_filenames)}):", style='bold', color='cyan')
             img, header = imageio.read(fits_dir / filename)
-            moon_detection = moon.detect_moon(img, num_clipped_pixels, num_edge_pixels, image_scale)
+            try:
+                moon_detection = moon.detect_moon(img, num_clipped_pixels, num_edge_pixels, image_scale)
+            except moon.DetectionError as error:
+                cprint(f"Skipping image {filename}: {error}", color="yellow")
+                continue
             cprint(f"Interpolating:", style='bold')
             timestamp = fits.extract_timestamp(header)
             print(f"Time delta: {timestamp - ref_timestamp} sec")
