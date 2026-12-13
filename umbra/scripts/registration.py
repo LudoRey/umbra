@@ -23,11 +23,10 @@ def main(
     # Output
     output_format: imageio.Format = "uint16-compressed",
 ) -> None:
-    num_clipped_pixels = pipeline.compute_moon_detection_params(image_scale)
     fits_dir, moon_registered_dir, sun_registered_dir = map(Path, (fits_dir, moon_registered_dir, sun_registered_dir))
 
     ref_filename = pipeline.resolve_ref_filename(ref_filename, fits_dir, group_keywords)
-    anchor_filenames = pipeline.resolve_anchor_filenames(anchor_filenames, fits_dir, group_keywords, num_clipped_pixels)
+    anchor_filenames = pipeline.resolve_anchor_filenames(anchor_filenames, fits_dir, group_keywords)
     remaining_filenames = pipeline.resolve_remaining_filenames(fits_dir, ref_filename, anchor_filenames)
 
     records: list[plots.FrameRecord] = []  # per-frame results, emitted as diagnostic plots

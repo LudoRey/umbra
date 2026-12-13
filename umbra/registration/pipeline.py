@@ -13,12 +13,6 @@ from umbra.common import channels, fits, imageio, transform
 from umbra.common.terminal import cprint
 
 
-def compute_moon_detection_params(image_scale: float) -> float:
-    """Compute pixel-space moon detection parameters from physical quantities."""
-    max_moon_radius = registration.moon.degree_to_pixels(registration.moon.MAX_RADIUS_DEGREE, image_scale)
-    return np.pi * (1.3**2 - 1) * max_moon_radius**2
-
-
 def resolve_ref_filename(
     ref_filename: str | None,
     fits_dir: Path,
@@ -41,7 +35,6 @@ def resolve_anchor_filenames(
     anchor_filenames: Sequence[str] | None,
     fits_dir: Path,
     group_keywords: Sequence[str],
-    num_clipped_pixels: float,
 ) -> list[str]:
     """Return a validated, sorted list of anchor filenames."""
     grouped_filepaths, filepath_to_header = imageio.list_groups(fits_dir, group_keywords)
@@ -55,7 +48,7 @@ def resolve_anchor_filenames(
     else:
         if not anchor_filenames:
             resolved_anchor_filenames = registration.auto.select_anchors(
-                grouped_filepaths, filepath_to_header, group_keywords, num_clipped_pixels)
+                grouped_filepaths, filepath_to_header, group_keywords)
         else:
             resolved_anchor_filenames = sorted(anchor_filenames, key=lambda f: filepath_to_timestamp[fits_dir / f])
             if len(resolved_anchor_filenames) < 2:
