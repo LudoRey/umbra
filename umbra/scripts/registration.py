@@ -2,7 +2,7 @@ from collections.abc import Sequence
 import numpy as np
 from pathlib import Path
 
-from umbra.common import fits, imageio
+from umbra.common import channels, fits, imageio
 from umbra.common.terminal import cprint
 from umbra.registration import moon, pipeline, plots
 
@@ -39,7 +39,7 @@ def main(
     cprint(f"Processing reference image: {ref_filename}", style='bold', color='cyan')
     ref_img, ref_header = imageio.read(fits_dir / ref_filename)
     if ref_filename not in anchor_filenames:
-        ref_moon_detection = moon.detect_moon(ref_img)
+        ref_moon_detection = moon.detect_moon(channels.grayscale(ref_img))
         records.append(plots.FrameRecord.from_frame(ref_filename, ref_header, ref_moon_detection, 0.0, np.zeros(2), is_anchor=False, is_reference=True))
         ref_timestamp = fits.extract_timestamp(ref_header)
         anchor_timestamps = [fits.extract_timestamp(header) for header in anchor_headers]
@@ -92,7 +92,7 @@ def main(
             cprint(f"Registering non-anchor image {filename} ({i+1}/{len(remaining_filenames)}):", style='bold', color='cyan')
             img, header = imageio.read(fits_dir / filename)
             try:
-                moon_detection = moon.detect_moon(img)
+                moon_detection = moon.detect_moon(channels.grayscale(img))
             except moon.DetectionError as error:
                 cprint(f"Skipping image {filename}: {error}", color="yellow")
                 continue

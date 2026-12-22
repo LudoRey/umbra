@@ -3,7 +3,7 @@ import cv2
 import skimage as sk
 from scipy import ndimage
 
-from umbra.common import channels, context, filters, transform
+from umbra.common import context, filters, transform
 from umbra.common.terminal import cprint
 from umbra.registration import moon, objective, optim
 
@@ -16,7 +16,6 @@ def preprocess(
     '''
     Returns both the image and the center of mass (later used as rotation center)
     '''
-    img = channels.grayscale(img)
     img, mask = hide_moon(img, num_clipped_pixels)
     mass_center = compute_mass_center(mask)
     img = apply_bandpass_filter(img, mass_center, sigma_high_pass_tangential)
@@ -64,7 +63,7 @@ def compute_transform(
     max_iter: int,
 ) -> sk.transform.EuclideanTransform:
     '''
-    Returns the parameters of the estimated transform "ref_img -> img".
+    Returns the parameters of the estimated transform "ref_img -> img", two grayscale frames.
     Both frames are :func:`preprocess`-ed, clipped at the larger of the pixel counts that close a ring around their moon.
     This transform is parametrized as a rigid transform, where the center of rotation is the center of mass
     of the region hidden in ``ref_img``.

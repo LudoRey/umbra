@@ -8,7 +8,7 @@ import warnings
 import astropy.io.fits
 from scipy import ndimage
 
-from umbra.common import channels, context
+from umbra.common import context
 from umbra.common.terminal import cprint
 
 
@@ -88,9 +88,8 @@ def find_ring(
     raise DetectionError("No ring enclosing the moon was found.")
 
 def detect_moon(img: np.ndarray) -> Detection:
-    '''Fit an ellipse to the moon edge of ``img`` once clipped where the corona first closes around it.'''
+    '''Fit an ellipse to the moon edge of the grayscale frame ``img`` once clipped where the corona first closes around it.'''
     cprint("Moon preprocessing:", style='bold')
-    img = channels.grayscale(img)
     print("Finding ring enclosing the moon...", end=" ", flush=True)
     ring_level, ring_radius = find_ring(img)
     print(f"Clipped {np.count_nonzero(img >= ring_level)} pixels (threshold: {ring_level:.4g}).")
