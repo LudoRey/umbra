@@ -77,11 +77,12 @@ class RigidRegistrationObjective:
         self.img_hess_xy = np.zeros((*self.img.shape, 3), dtype=dtype) # can store a symmetric (2,2) matrix in a (3,) vector
 
         ddepth = cv2.CV_32F if dtype == np.float32 else cv2.CV_64F
-        self.img_grad_xy[...,0] = cv2.Sobel(self.img, ddepth, 1, 0) # d_x
-        self.img_grad_xy[...,1] = cv2.Sobel(self.img, ddepth, 0, 1) # d_y
-        self.img_hess_xy[...,0] = cv2.Sobel(self.img, ddepth, 2, 0)  # d_xx
-        self.img_hess_xy[...,1] = cv2.Sobel(self.img, ddepth, 1, 1)  # d_xy = d_yx
-        self.img_hess_xy[...,2] = cv2.Sobel(self.img, ddepth, 0, 2)  # d_yy
+        # The unnormalized Sobel kernels multiply first derivatives by 8 and second derivatives by 4
+        self.img_grad_xy[...,0] = cv2.Sobel(self.img, ddepth, 1, 0, scale=1/8) # d_x
+        self.img_grad_xy[...,1] = cv2.Sobel(self.img, ddepth, 0, 1, scale=1/8) # d_y
+        self.img_hess_xy[...,0] = cv2.Sobel(self.img, ddepth, 2, 0, scale=1/4)  # d_xx
+        self.img_hess_xy[...,1] = cv2.Sobel(self.img, ddepth, 1, 1, scale=1/4)  # d_xy = d_yx
+        self.img_hess_xy[...,2] = cv2.Sobel(self.img, ddepth, 0, 2, scale=1/4)  # d_yy
     
     def value(self, x: np.ndarray) -> float:
         # Get the transform "img -> registered_img" determined by theta, tx, ty
