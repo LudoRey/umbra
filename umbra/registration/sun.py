@@ -3,14 +3,13 @@ import cv2
 import skimage as sk
 from scipy import ndimage
 
-from umbra.common import channels, context, coords, disk, filters, transform
+from umbra.common import channels, context, filters, transform
 from umbra.common.terminal import cprint
 from umbra.registration import moon, objective, optim
 
 
 def preprocess(
     img: np.ndarray,
-    moon_detection: moon.Detection,
     num_clipped_pixels: int,
     sigma_high_pass_tangential: float,
 ) -> tuple[np.ndarray, tuple[float, float]]:
@@ -18,52 +17,23 @@ def preprocess(
     Returns both the image and the center of mass (later used as rotation center)
     '''
     img = channels.grayscale(img)
-    img, mask = hide_moon(img, moon_detection, num_clipped_pixels)
+    img, mask = hide_moon(img, num_clipped_pixels)
     mass_center = compute_mass_center(mask)
     img = apply_bandpass_filter(img, mass_center, sigma_high_pass_tangential)
     return img, mass_center
 
-def hidden_radius(moon_detection: moon.Detection, margin: float = 1.05) -> float:
-    '''Radius of the disk :func:`hide_moon` paints over the moon: ``margin`` times its radius.'''
-    return margin * moon_detection.radius
-
-def band_brightness(img: np.ndarray, center: np.ndarray, radius: float) -> np.ndarray:
-    '''The pixels on the circle of ``radius`` around ``center``, in angular order, one per pixel of circumference.'''
-    theta = np.linspace(0, 2 * np.pi, int(np.ceil(2 * np.pi * radius)), endpoint=False)
-    rows = np.rint(center[1] + radius * np.sin(theta)).astype(int)
-    cols = np.rint(center[0] + radius * np.cos(theta)).astype(int)
-    if rows.min() < 0 or cols.min() < 0 or rows.max() >= img.shape[0] or cols.max() >= img.shape[1]:
-        raise ValueError(f"The moon is too close to the frame's edge: the circle of {radius:.0f} px around it leaves the frame.")
-    return img[rows, cols]
-
-def required_clipped_pixels(img: np.ndarray, moon_detection: moon.Detection, median_size: int = 5) -> int:
+def hide_moon(img: np.ndarray, num_clipped_pixels: int) -> tuple[np.ndarray, np.ndarray]:
     '''
-    Number of ``img``'s brightest pixels to clip for them to surround the disk :func:`hide_moon` paints.
-
-    That is the number at or above the darkest pixel of the circle just outside the disk. A median
-    along the circle keeps an isolated dead pixel from setting it.
-    '''
-    img = channels.grayscale(img)
-    band = band_brightness(img, moon_detection.center, hidden_radius(moon_detection))
-    level = ndimage.median_filter(band, size=median_size, mode="wrap").min()
-    return int(np.count_nonzero(img >= level))
-
-def hide_moon(
-    img: np.ndarray,
-    moon_detection: moon.Detection,
-    num_clipped_pixels: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    '''
-    Clip the ``num_clipped_pixels`` brightest pixels of ``img``, rescaled to 1, and fill the disk of :func:`hidden_radius` with the clip value.
+    Clip the ``num_clipped_pixels`` brightest pixels of ``img``, rescaled to 1, and fill the holes they enclose, the moon among them, with the clip value.
 
     The same number of pixels clips the same isophote of the corona, a region fixed to the sun, in both
-    anchors of a pair, whatever their exposures. With both disks inside it, which the larger
-    :func:`required_clipped_pixels` of the two ensures, the moon's motion between them cannot bias
-    the alignment.
+    anchors of a pair, whatever their exposures. With both moons enclosed by it, which the larger ring
+    of the two ensures, the moon's motion between them cannot bias the alignment.
     '''
-    img, _ = moon.clip_brightest_pixels(img, num_clipped_pixels)
-    moon_mask = disk.binary_disk(moon_detection.center, hidden_radius(moon_detection), coords.Region.from_shape(img.shape))
-    mask = (img >= 1) | moon_mask
+    threshold = np.quantile(img, 1 - num_clipped_pixels / img.size)
+    mask = img >= threshold # the corona
+    ndimage.binary_fill_holes(mask, output=mask) # adds the moon
+    img = img / threshold
     img[mask] = 1
     return img, mask
 
@@ -95,16 +65,16 @@ def compute_transform(
 ) -> sk.transform.EuclideanTransform:
     '''
     Returns the parameters of the estimated transform "ref_img -> img".
-    Both frames are :func:`preprocess`-ed, clipped at the larger of their :func:`required_clipped_pixels`.
+    Both frames are :func:`preprocess`-ed, clipped at the larger of the pixel counts that close a ring around their moon.
     This transform is parametrized as a rigid transform, where the center of rotation is the center of mass
     of the region hidden in ``ref_img``.
     '''
     cprint("Sun preprocessing:", style='bold')
-    num_clipped_pixels = max(required_clipped_pixels(ref_img, ref_moon_detection), required_clipped_pixels(img, moon_detection))
+    num_clipped_pixels = int(max(np.count_nonzero(ref_img >= ref_moon_detection.ring_level), np.count_nonzero(img >= moon_detection.ring_level)))
     cprint(f"Clipping {num_clipped_pixels} pixels to hide the moon.")
     print("Hiding the moons and applying bandpass filters...", end=" ", flush=True)
-    ref_img, ref_mass_center = preprocess(ref_img, ref_moon_detection, num_clipped_pixels, sigma_high_pass_tangential)
-    img, _ = preprocess(img, moon_detection, num_clipped_pixels, sigma_high_pass_tangential)
+    ref_img, ref_mass_center = preprocess(ref_img, num_clipped_pixels, sigma_high_pass_tangential)
+    img, _ = preprocess(img, num_clipped_pixels, sigma_high_pass_tangential)
     print("Done.")
 
     # Display the two images

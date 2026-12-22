@@ -23,6 +23,7 @@ class Detection:
     radius: float           # semi-major axis of the fitted ellipse, in pixels
     flattening: float       # 1 - semi_minor/semi_major of the fitted ellipse
     inlier_fraction: float  # RANSAC inliers over detected edge pixels
+    ring_level: float       # brightness at which the corona closes a ring around the moon
 
 
 def find_ring(
@@ -122,14 +123,7 @@ def detect_moon(img: np.ndarray) -> Detection:
     print(f"- Radius: {moon_radius:.2f}")
     print(f"- Flattening: {flattening:.4f}")
 
-    return Detection(np.array([moon_x, moon_y]), moon_radius, flattening, inlier_fraction)
-
-def clip_brightest_pixels(img: np.ndarray, num_clipped_pixels: float) -> tuple[np.ndarray, float]:
-    # Compute threshold
-    quantile_threshold = 1 - num_clipped_pixels / img.size
-    threshold = np.quantile(img, quantile_threshold)
-    img = np.clip(img, 0, threshold) / threshold
-    return img, float(threshold)
+    return Detection(np.array([moon_x, moon_y]), moon_radius, flattening, inlier_fraction, ring_level)
 
 def compute_canny_edge_map(img: np.ndarray, num_edge_pixels: float) -> np.ndarray:
     '''
