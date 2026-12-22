@@ -95,7 +95,7 @@ def compute_transform(
     delta_max = 1
     delta_min = np.array([1e-4, 1e-3, 1e-3]) # want more precision on the angle
 
-    def optim_callback(iteration: int, x: np.ndarray, delta: np.ndarray | None, f: float) -> None:
+    def optim_callback(iteration: int, x: np.ndarray, delta: np.ndarray | None) -> None:
         context.checkstate()
         # GUI callback
         theta, tx, ty = obj.convert_x_to_params(x)
@@ -108,13 +108,13 @@ def compute_transform(
         print(f"- Rotation       : {np.rad2deg(theta):>9.3f} deg" + (f" ({np.rad2deg(dtheta):+.3f})" if dtheta is not None else "")) 
         print(f"- Translation (x): {tx:>9.2f} px " + (f" ({dtx:+.2f})" if dtx is not None else ""))  
         print(f"- Translation (y): {ty:>9.2f} px " + (f" ({dty:+.2f})" if dty is not None else ""))
-        print(f"- Objective value: {f:.3e}")
+        print(f"- Objective value: {obj.value(x):.3e}")
 
-    x = optim.line_search_newton(obj.convert_params_to_x(theta, tx, ty),
-                                 obj.value, obj.grad, obj.hess,
-                                 delta_max=delta_max, delta_min=delta_min,
-                                 max_iter=max_iter,
-                                 callback=optim_callback)
+    x = optim.newton(obj.convert_params_to_x(theta, tx, ty),
+                     obj.grad, obj.hess,
+                     delta_max=delta_max, delta_min=delta_min,
+                     max_iter=max_iter,
+                     callback=optim_callback)
     theta, tx, ty = obj.convert_x_to_params(x)
     return transform.centered_rigid_transform(center=ref_mass_center, rotation=theta, translation=(tx,ty))
 
