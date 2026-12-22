@@ -151,7 +151,7 @@ class RigidRegistrationObjective:
         # Cross terms theta^2, theta*tx, theta*ty involve tform_jac_theta
         registered_img_dtheta2 = tform_x_dtheta*tform_x_dtheta*registered_img_hess_xy[...,0] + \
                                  2*tform_x_dtheta*tform_y_dtheta*registered_img_hess_xy[...,1] + \
-                                 tform_y_dtheta*tform_y_dtheta*registered_img_hess_xy[...,1]
+                                 tform_y_dtheta*tform_y_dtheta*registered_img_hess_xy[...,2]
         registered_img_dthetatx = tform_x_dtheta*registered_img_hess_xy[...,0] + \
                                   tform_y_dtheta*registered_img_hess_xy[...,1]
         registered_img_dthetaty = tform_x_dtheta*registered_img_hess_xy[...,1] + \
@@ -241,7 +241,7 @@ class RigidRegistrationObjective:
     #     # Cross terms theta^2, theta*tx, theta*ty involve tform_jac_theta
     #     registered_img_dtheta2 = tform_x_dtheta*tform_x_dtheta*registered_img_hess_xy[...,0] + \
     #                              2*tform_x_dtheta*tform_y_dtheta*registered_img_hess_xy[...,1] + \
-    #                              tform_y_dtheta*tform_y_dtheta*registered_img_hess_xy[...,1]
+    #                              tform_y_dtheta*tform_y_dtheta*registered_img_hess_xy[...,2]
     #     registered_img_dthetatx = tform_x_dtheta*registered_img_hess_xy[...,0] + \
     #                               tform_y_dtheta*registered_img_hess_xy[...,1]
     #     registered_img_dthetaty = tform_x_dtheta*registered_img_hess_xy[...,1] + \
