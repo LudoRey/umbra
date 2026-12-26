@@ -64,7 +64,7 @@ def compose(
     """
     shape = fits.extract_shape(headers[0])
     geometry = io.read_moon_geometry(headers[-1], filepaths[-1])
-    total_exposures = io.read_total_exposures(headers, filepaths)
+    total_exposures = io.read_total_exposures(headers)
     # The moon-registered stacks are the ones without a moon mask.
     alignment = "moon-registered" if moon_mask_margin is None else "sun-registered"
 

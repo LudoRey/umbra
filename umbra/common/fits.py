@@ -28,6 +28,13 @@ def extract_timestamp(header: Header) -> float:
     return dateutil.parser.parse(cast(str, timestr)).timestamp()
 
 
+def extract_exposure_time(header: Header) -> float:
+    value = header.get("EXPTIME", header.get("EXPOSURE"))
+    if value is None:
+        raise ValueError("FITS header does not contain an EXPTIME or EXPOSURE keyword.")
+    return float(cast(float, value))
+
+
 def extract_bayer_pattern(header: Header) -> str | None:
     """Return the BAYERPAT pattern (uppercased) if present, else None.
 

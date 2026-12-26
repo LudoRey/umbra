@@ -8,11 +8,7 @@ import numpy as np
 
 from umbra.common import coords, fits, imageio
 from umbra.common.disk import binary_disk
-from umbra.common.terminal import cprint
 
-
-# Read in order; the first keyword a stack carries wins.
-EXPOSURE_KEYWORDS = ("EXPTIME", "EXPOSURE")
 
 MOON_KEYWORDS = ("MOON-X", "MOON-Y", "MOON-R")
 
@@ -79,33 +75,17 @@ def measure_black_and_white_points(filepaths: Sequence[Path], moon_interior_fact
     return black_point, white_point
 
 
-def read_exposure_times(headers: Sequence[astropy.io.fits.Header], filepaths: Sequence[Path]) -> list[float]:
-    """
-    Read the exposure time of each stack, falling back to equal times when any stack lacks one.
-
-    Exposure time alone, not the exposure-gain product: raising the gain amplifies signal and
-    noise together and buys no photons.
-    """
-    exposure_times = []
-    for header, filepath in zip(headers, filepaths):
-        value = next((header[keyword] for keyword in EXPOSURE_KEYWORDS if keyword in header), None)
-        if value is None:
-            cprint(f"{filepath.name} records no exposure time ({' or '.join(EXPOSURE_KEYWORDS)}): "
-                   "weighting every stack equally instead.", color="yellow")
-            return [1.0] * len(headers)
-        exposure_times.append(float(cast(float, value)))
-    return exposure_times
-
-
-def read_total_exposures(headers: Sequence[astropy.io.fits.Header], filepaths: Sequence[Path]) -> list[float]:
+def read_total_exposures(headers: Sequence[astropy.io.fits.Header]) -> list[float]:
     """
     The exposure time of each stack times the number of images it holds, ``NSTACKED``.
 
     A stack of ten 1 s frames collects as much light as one 10 s frame. An image without
     ``NSTACKED`` was not stacked, and counts as one.
+
+    Exposure time alone, not the exposure-gain product: raising the gain amplifies signal and
+    noise together and buys no photons.
     """
-    counts = [int(cast(int, header.get("NSTACKED", 1))) for header in headers]
-    return [time * count for time, count in zip(read_exposure_times(headers, filepaths), counts)]
+    return [fits.extract_exposure_time(header) * int(cast(int, header.get("NSTACKED", 1))) for header in headers]
 
 
 def read_moon_geometry(header: astropy.io.fits.Header, filepath: Path) -> astropy.io.fits.Header:
