@@ -133,10 +133,22 @@ def compose(
 
 
 def fit_brightness(img_x: np.ndarray, img_y: np.ndarray, img_theta: np.ndarray, mask: np.ndarray,
-                   center: np.ndarray) -> equalization.EqualizationParams:
-    """Fit ``img_x`` onto the brightness of ``img_y``, on the pixels of ``mask``, and print the fitted values."""
+                   center: np.ndarray, max_gap: float = np.pi / 18) -> equalization.EqualizationParams:
+    """
+    Fit ``img_x`` onto the brightness of ``img_y``, on the pixels of ``mask``, and print the fitted values.
+
+    Raises a ValueError if ``mask`` is empty over more than ``max_gap`` radians around ``center``. The fit's
+    fastest harmonic repeats every quarter turn, so the samples on either side of a narrow gap still pin it down.
+    """
     cprint("Fitting the brightness:", style="bold")
     sample_x, sample_theta, sample_y = equalization.sample(img_x, img_y, img_theta, mask, center)
+    gap = equalization.widest_gap(sample_theta)
+    if gap > max_gap:
+        raise ValueError(
+            "Cannot fit the brightness: too few pixels are well exposed in both images. "
+            f"There are none over {np.rad2deg(gap):.1f} degrees around the moon, "
+            f"and the fit can bridge {np.rad2deg(max_gap):.0f} at most. "
+            "Lower the low threshold or raise the high threshold.")
     print("Fitting the scale and offset...", end=" ", flush=True)
     scale, offset = equalization.fit_global(sample_x, sample_y)
     print("Done.")

@@ -20,17 +20,18 @@ def sample_polar(mask: np.ndarray, center: np.ndarray, num_samples: int) -> tupl
     """
     Draw pixels uniformly in polar coordinates around ``center``, as row and column indices.
 
-    Each sample takes an angle uniformly over the full turn, then a radius uniformly among the
-    radii whose pixel lies inside ``mask``. Uneven illumination keeps that mask from being a clean
-    annulus, so drawing uniformly among its pixels would favour the directions where it is widest.
+    Each of ``num_samples`` evenly spaced angles draws a radius uniformly among those whose pixel lies
+    inside ``mask``. Uneven illumination keeps that mask from being a clean annulus, so drawing
+    uniformly among its pixels would favour the directions where it is widest. The angles at which
+    ``mask`` is empty draw nothing, so fewer than ``num_samples`` pixels may come back.
     """
     height, width = mask.shape
     corners = np.array([[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]])
     max_radius = np.hypot(*(corners - center).T).max()
     radius = np.arange(int(max_radius) + 1)
-    theta = np.random.uniform(0, 2*np.pi, num_samples)
+    theta = np.linspace(0, 2*np.pi, num_samples, endpoint=False)
 
-    rows, cols = np.empty(num_samples, dtype=np.intp), np.empty(num_samples, dtype=np.intp)
+    rows, cols = [], []
     for start in range(0, num_samples, ANGLES_PER_CHUNK):
         chunk_theta = theta[start:start+ANGLES_PER_CHUNK, None]
         x = np.rint(center[0] + radius*np.cos(chunk_theta)).astype(np.intp)
@@ -42,14 +43,17 @@ def sample_polar(mask: np.ndarray, center: np.ndarray, num_samples: int) -> tupl
         keys = np.where(valid, np.random.random(valid.shape), -1.0)
         picked = keys.argmax(axis=1)
         chunk_indices = np.arange(len(picked))
-        empty_ray = keys[chunk_indices, picked] < 0
-        if empty_ray.any():
-            raise ValueError(
-                f"The ray at {np.rad2deg(chunk_theta[empty_ray.argmax(), 0]):.0f} deg holds no sample to fit "
-                "the brightness on. Widen the gap between the weighting thresholds.")
-        rows[start:start+len(picked)] = y[chunk_indices, picked]
-        cols[start:start+len(picked)] = x[chunk_indices, picked]
-    return rows, cols
+        drawn = valid[chunk_indices, picked]
+        rows.append(y[chunk_indices, picked][drawn])
+        cols.append(x[chunk_indices, picked][drawn])
+    return np.concatenate(rows), np.concatenate(cols)
+
+def widest_gap(theta: np.ndarray) -> float:
+    """The widest angle, in radians, between neighbours among the angles ``theta``: the full turn if there are none."""
+    if len(theta) == 0:
+        return 2*np.pi
+    ordered = np.sort(theta)
+    return float(np.diff(ordered, append=ordered[0] + 2*np.pi).max())
 
 def fit_global(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     """
