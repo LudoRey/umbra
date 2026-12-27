@@ -49,10 +49,39 @@ def apply_bandpass_filter(
     # Tangential high-pass filter
     img = img - filters.tangential_filter(img, center, sigma=sigma_high_pass_tangential)
     # Low-pass filter to match the bilinear interpolation smoothing that happens during registration
-    img = filters.gaussian_filter(img, sigma=sigma_low_pass)
-    # Normalize to [-1,1]
-    img /= np.max(np.abs(img))
-    return img
+    return filters.gaussian_filter(img, sigma=sigma_low_pass)
+
+def compute_border_distances(img: np.ndarray, center: tuple[float, float]) -> np.ndarray:
+    '''Distances from ``center`` to the left, right, top and bottom borders of ``img``.'''
+    height, width = img.shape
+    x, y = center
+    return np.array([x, width - 1 - x, y, height - 1 - y])
+
+def fade_borders(
+    img: np.ndarray,
+    center: tuple[float, float],
+    border_distances: np.ndarray,
+    relative_width: float = 0.1,
+) -> np.ndarray:
+    '''
+    Fade ``img`` to 0 towards the sides of the rectangle that extends ``border_distances`` to the left, right, top
+    and bottom of ``center``, over ``relative_width`` of the short side of the frame.
+
+    The borders are fixed to the frame, not to the sun, so what they add to the image pulls the alignment
+    towards no motion: dark edges, and the band that the tangential filter leaves where its circles exit the frame.
+    '''
+    left, right, top, bottom = border_distances
+    fade_width = relative_width * min(img.shape)
+
+    def compute_weights(distances: np.ndarray) -> np.ndarray:
+        weights = 0.5 - 0.5 * np.cos(np.pi * np.clip(distances / fade_width, 0, 1))
+        return weights.astype(img.dtype)
+
+    x = np.arange(img.shape[1]) - center[0]
+    y = np.arange(img.shape[0]) - center[1]
+    weights_x = compute_weights(np.minimum(x + left, right - x))
+    weights_y = compute_weights(np.minimum(y + top, bottom - y))
+    return img * weights_x * weights_y[:, None]
 
 def compute_transform(
     ref_img: np.ndarray,
@@ -64,7 +93,8 @@ def compute_transform(
 ) -> sk.transform.EuclideanTransform:
     '''
     Returns the parameters of the estimated transform "ref_img -> img", two grayscale frames.
-    Both frames are :func:`preprocess`-ed, clipped at the larger of the pixel counts that close a ring around their moon.
+    Both frames are :func:`preprocess`-ed, clipped at the larger of the pixel counts that close a ring around their moon,
+    then faded towards the sides of the largest rectangle around the sun that fits in both, so that they keep the same part of the corona.
     This transform is parametrized as a rigid transform, where the center of rotation is the center of mass
     of the region hidden in ``ref_img``.
     '''
@@ -73,7 +103,15 @@ def compute_transform(
     cprint(f"Clipping {num_clipped_pixels} pixels to hide the moon.")
     print("Hiding the moons and applying bandpass filters...", end=" ", flush=True)
     ref_img, ref_mass_center = preprocess(ref_img, num_clipped_pixels, sigma_high_pass_tangential)
-    img, _ = preprocess(img, num_clipped_pixels, sigma_high_pass_tangential)
+    img, mass_center = preprocess(img, num_clipped_pixels, sigma_high_pass_tangential)
+    print("Done.")
+    print("Fading the borders...", end=" ", flush=True)
+    border_distances = np.minimum(compute_border_distances(ref_img, ref_mass_center), compute_border_distances(img, mass_center))
+    ref_img = fade_borders(ref_img, ref_mass_center, border_distances)
+    img = fade_borders(img, mass_center, border_distances)
+    # Normalize to [-1,1]
+    ref_img /= np.max(np.abs(ref_img))
+    img /= np.max(np.abs(img))
     print("Done.")
 
     # Display the two images
