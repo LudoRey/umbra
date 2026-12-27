@@ -38,14 +38,13 @@ def compose(
     headers : sequence of headers
         The header of each stack.
     low_threshold, high_threshold : float
-        The range a pixel must lie in to be used, in pixel values. The longest exposure keeps the
-        pixels below it and the shortest those above it, since no other stack measures them.
+        The range a pixel must lie in to be used, in pixel values. The longest exposure keeps the pixels
+        below it, and the shortest every pixel that no longer exposure keeps.
     mask_feathering : float
         How far a stack's weight takes to reach full strength from the edge of its valid mask.
     moon_mask_margin : float or None
-        For sun-registered stacks, how far past ``MOON-R`` the moon masks extend. The shortest stack is
-        kept inside its own, the longer ones are rejected inside theirs and the shortest's. None for
-        moon-registered stacks.
+        For sun-registered stacks, how far past ``MOON-R`` the moon masks extend. Every stack but the
+        shortest is rejected inside its own moon mask and the shortest's. None for moon-registered stacks.
     equalization_params : sequence of EqualizationParams or None
         For each stack after the first, the parameters that put it on the brightness of the previous one.
         None fits them with :func:`umbra.hdr.equalization.fit_global` and
@@ -93,13 +92,13 @@ def compose(
         low = -np.inf if index == 0 else low_threshold
         high = np.inf if index == num_stacks - 1 else high_threshold
         valid_x = weighting.in_range(img_x, low, high)
-        if moon_mask_margin is not None:
+        if index == num_stacks - 1:
+            # The shortest stack takes every pixel that no longer stack kept.
+            valid_x |= sum_weights == 0
+        elif moon_mask_margin is not None:
             assert shortest_moon_mask is not None
             # Only the shortest stack shows the reference image's moon.
-            if index == num_stacks - 1:
-                valid_x |= shortest_moon_mask
-            else:
-                valid_x &= ~moon_mask(headers[index], moon_mask_margin, shape) & ~shortest_moon_mask
+            valid_x &= ~moon_mask(headers[index], moon_mask_margin, shape) & ~shortest_moon_mask
         weights = weighting.feathered_weights(valid_x, mask_feathering) * total_exposures[index]
         context.checkstate()
 
@@ -123,12 +122,6 @@ def compose(
         cprint(f"{alignment.capitalize()} stack {filepath.name} composed successfully ({index + 1}/{num_stacks}).", color="green")
         img_y, valid_y = img_x, valid_x
 
-    num_zero_weight = int(np.count_nonzero(sum_weights == 0))
-    if num_zero_weight:
-        raise ValueError(
-            f"{num_zero_weight} pixels have zero weight in every stack: saturated in the longer "
-            "exposures and below the noise floor in the shorter ones. Widen the gap between the weighting "
-            "thresholds.")
     hdr_img /= channels.broadcast_over_channels(sum_weights, hdr_img)
     # Every stack was fitted onto the longest exposure; inverting the shortest stack's scale brings them onto its own.
     shortest = used_params[-1]
