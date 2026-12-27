@@ -1,7 +1,6 @@
 from collections.abc import Sequence
 from typing import cast
 from pathlib import Path
-import warnings
 
 import astropy.io.fits
 import numpy as np
@@ -36,26 +35,14 @@ def resolve_anchor_filenames(
     fits_dir: Path,
     group_keywords: Sequence[str],
 ) -> list[str]:
-    """Return a validated, sorted list of anchor filenames."""
-    grouped_filepaths, filepath_to_header = imageio.list_groups(fits_dir, group_keywords)
-
-    try:
-        filepath_to_timestamp = {p: fits.extract_timestamp(header) for p, header in filepath_to_header.items()}
-    except ValueError:
-        warnings.warn("Could not extract timestamps from FITS headers. All images will be selected as anchors.")
-        resolved_anchor_filenames = [p.name for p in filepath_to_header]
-
-    else:
-        if not anchor_filenames:
-            resolved_anchor_filenames = registration.auto.select_anchors(
-                grouped_filepaths, filepath_to_header, group_keywords)
-        else:
-            resolved_anchor_filenames = sorted(anchor_filenames, key=lambda f: filepath_to_timestamp[fits_dir / f])
-            if len(resolved_anchor_filenames) < 2:
-                raise ValueError("At least 2 anchors are required.")
-            validate_filenames(fits_dir, resolved_anchor_filenames, "Anchor")
-
-    return resolved_anchor_filenames
+    """Return the anchor filenames in the order given, auto-selecting them if not provided. Each anchor is aligned to the previous one."""
+    if not anchor_filenames:
+        grouped_filepaths, filepath_to_header = imageio.list_groups(fits_dir, group_keywords)
+        return registration.auto.select_anchors(grouped_filepaths, filepath_to_header, group_keywords)
+    if len(anchor_filenames) < 2:
+        raise ValueError("At least 2 anchors are required.")
+    validate_filenames(fits_dir, anchor_filenames, "Anchor")
+    return list(anchor_filenames)
 
 
 def validate_filenames(fits_dir: Path, filenames: Sequence[str], file_type: str) -> None:
